@@ -97,17 +97,10 @@ export default function BottomNav({ activeTab, onTabClick }) {
       )}
 
       {/* Videos / Reels */}
-      {onTabClick ? (
-        <button style={tab(isReels)} onClick={() => onTabClick('reels')}>
-          <span style={{ fontSize: '22px' }}>🎬</span>
-          <span>{clean(label.videos)}</span>
-        </button>
-      ) : (
-        <Link to="/reels" style={tab(isReels)}>
-          <span style={{ fontSize: '22px' }}>🎬</span>
-          <span>{clean(label.videos)}</span>
-        </Link>
-      )}
+      <Link to="/reels" style={tab(isReels)}>
+        <span style={{ fontSize: '22px' }}>🎬</span>
+        <span>{clean(label.videos)}</span>
+      </Link>
 
       {/* Profile — role check FIRST so labour/carowner never land on the customer Profile tab */}
       <button style={tab(isProfile)} onClick={() => {
