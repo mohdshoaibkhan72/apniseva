@@ -40,10 +40,12 @@ export default function ReelsPage() {
     const [showConfirm, setShowConfirm] = useState(false);  // confirmation sheet
     const [error, setError]             = useState('');
 
-    /* Refs for swipe detection */
+    /* Refs for swipe/drag detection */
     const containerRef = useRef(null);   // outer page div  (thumbnail mode)
     const swipeRef     = useRef(null);   // transparent overlay over iframe (HTTPS mode)
     const startY       = useRef(0);
+    const isDragging   = useRef(false);
+    const [slideDir, setSlideDir] = useState(null); // 'up' | 'down' | null — for slide animation
 
     /* ── Fetch videos ────────────────────────────────────────────────────── */
     useEffect(() => {
@@ -59,31 +61,79 @@ export default function ReelsPage() {
         })();
     }, []);
 
-    /* ── Swipe handler (shared) ──────────────────────────────────────────── */
+    /* ── Navigate helper (with animation) ─────────────────────────────── */
+    const goNext = useCallback(() => {
+        if (!videos.length) return;
+        setSlideDir('up');
+        setTimeout(() => {
+            setCurrentIdx((i) => (i + 1) % videos.length);
+            setSlideDir(null);
+        }, 200);
+    }, [videos]);
+
+    const goPrev = useCallback(() => {
+        if (!videos.length) return;
+        setSlideDir('down');
+        setTimeout(() => {
+            setCurrentIdx((i) => (i - 1 + videos.length) % videos.length);
+            setSlideDir(null);
+        }, 200);
+    }, [videos]);
+
+    /* ── Touch swipe handler ──────────────────────────────────────────── */
     const onTouchStart = useCallback((e) => {
         startY.current = e.touches[0].clientY;
     }, []);
 
     const onTouchEnd = useCallback((e) => {
         const dy = startY.current - e.changedTouches[0].clientY;
-        if (Math.abs(dy) < 60) return;                                       // 60px threshold
-        if (dy > 0) setCurrentIdx((i) => Math.min(i + 1, videos.length - 1)); // swipe UP → next
-        else        setCurrentIdx((i) => Math.max(i - 1, 0));                 // swipe DOWN → prev
-    }, [videos]);
+        if (Math.abs(dy) < 50) return;
+        if (dy > 0) goNext();
+        else        goPrev();
+    }, [goNext, goPrev]);
 
-    /* Attach to the correct element depending on mode */
+    /* ── Mouse drag handler (desktop) ─────────────────────────────────── */
+    const onMouseDown = useCallback((e) => {
+        startY.current = e.clientY;
+        isDragging.current = true;
+    }, []);
+
+    const onMouseUp = useCallback((e) => {
+        if (!isDragging.current) return;
+        isDragging.current = false;
+        const dy = startY.current - e.clientY;
+        if (Math.abs(dy) < 50) return;
+        if (dy > 0) goNext();
+        else        goPrev();
+    }, [goNext, goPrev]);
+
+    /* ── Keyboard ↑/↓ arrow handler ──────────────────────────────────── */
     useEffect(() => {
-        // On HTTPS: use the transparent overlay that sits above the iframe
-        // On HTTP:  use the container div (no iframe blocking touches)
+        const handleKey = (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goNext(); }
+            if (e.key === 'ArrowUp'   || e.key === 'ArrowLeft')  { e.preventDefault(); goPrev(); }
+        };
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+    }, [goNext, goPrev]);
+
+    /* ── Attach touch + mouse events to correct element ──────────────── */
+    useEffect(() => {
         const el = IS_SECURE ? swipeRef.current : containerRef.current;
         if (!el) return;
+        // Touch
         el.addEventListener('touchstart', onTouchStart, { passive: true });
         el.addEventListener('touchend',   onTouchEnd,   { passive: true });
+        // Mouse drag
+        el.addEventListener('mousedown', onMouseDown);
+        el.addEventListener('mouseup',   onMouseUp);
         return () => {
             el.removeEventListener('touchstart', onTouchStart);
             el.removeEventListener('touchend',   onTouchEnd);
+            el.removeEventListener('mousedown',  onMouseDown);
+            el.removeEventListener('mouseup',    onMouseUp);
         };
-    }, [videos, onTouchStart, onTouchEnd]);
+    }, [videos, onTouchStart, onTouchEnd, onMouseDown, onMouseUp]);
 
     /* ── Step 1: Book Now tapped — show confirmation sheet ─────────────── */
     const handleBook = () => {
@@ -171,8 +221,8 @@ export default function ReelsPage() {
                             {/* Avatar */}
                             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                                 {owner.avatar
-                                    ? <img src={owner.avatar} alt="" style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #6366F1' }} />
-                                    : <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'linear-gradient(135deg,#4F46E5,#7C3AED)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '900', fontSize: '20px', border: '2px solid #6366F1', flexShrink: 0 }}>
+                                    ? <img src={owner.avatar} alt="" style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #FF6600' }} />
+                                    : <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: '#1A365D', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '900', fontSize: '20px', border: '2px solid #FF6600', flexShrink: 0 }}>
                                         {owner.name?.[0]?.toUpperCase() || '?'}
                                       </div>
                                 }
@@ -229,7 +279,7 @@ export default function ReelsPage() {
                             <button
                                 onClick={confirmBook}
                                 disabled={booking}
-                                style={{ flex: 2, padding: '14px', borderRadius: '14px', border: 'none', background: 'linear-gradient(135deg,#4F46E5,#7C3AED)', color: '#fff', fontSize: '15px', fontWeight: '800', cursor: 'pointer', boxShadow: '0 4px 20px rgba(79,70,229,0.5)' }}
+                                style={{ flex: 2, padding: '14px', borderRadius: '14px', border: 'none', background: '#FF6600', color: '#fff', fontSize: '15px', fontWeight: '800', cursor: 'pointer', boxShadow: '0 4px 20px rgba(255,102,0,0.5)' }}
                             >
                                 {booking ? '⏳ Booking…' : '✅ Yes, Book Now!'}
                             </button>
@@ -394,24 +444,15 @@ export default function ReelsPage() {
                     {/* Login hint for guests */}
                     {!user && (
                         <p style={S.loginHint}>
-                            <span style={{ color: '#818CF8', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span>
+                            <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span>
                             {' '}or{' '}
-                            <span style={{ color: '#818CF8', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span>
+                            <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span>
                             {' '}to book
                         </p>
                     )}
                 </div>
 
-                {/* ── Counter ── */}
-                <div style={S.counter}>{currentIdx + 1} / {videos.length}</div>
 
-                {/* ── Arrow buttons ── */}
-                {currentIdx > 0 && (
-                    <button style={{ ...S.navBtn, top: '45%' }} onClick={() => setCurrentIdx(i => i - 1)}>▲</button>
-                )}
-                {currentIdx < videos.length - 1 && (
-                    <button style={{ ...S.navBtn, bottom: '160px' }} onClick={() => setCurrentIdx(i => i + 1)}>▼</button>
-                )}
             </div>
         </>
     );
@@ -437,12 +478,14 @@ const S = {
     },
     swipeZone: {
         /* Sits ABOVE iframe (z:5), BELOW info panel (z:10).
-           Captures swipe touches that the iframe would steal. */
+           Captures swipe/drag events that the iframe would steal.
+           Full-height so swipe works anywhere on the screen. */
         position: 'absolute', top: 0, left: 0, right: 0,
-        height: '50%',
+        height: '100%',
         zIndex: 5,
         background: 'transparent',
         touchAction: 'none',
+        cursor: 'grab',
     },
     thumbBg: {
         position: 'absolute', top: 0, left: 0,
@@ -486,14 +529,14 @@ const S = {
     avatar: {
         width: '42px', height: '42px',
         borderRadius: '50%', objectFit: 'cover',
-        border: '2px solid #6366F1',
+        border: '2px solid #FF6600',
     },
     avatarFallback: {
         width: '42px', height: '42px', borderRadius: '50%',
-        background: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
+        background: '#1A365D',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         color: '#fff', fontWeight: '800', fontSize: '16px',
-        border: '2px solid #6366F1', flexShrink: 0,
+        border: '2px solid #FF6600', flexShrink: 0,
     },
     name: {
         color: '#FFFFFF',
@@ -550,29 +593,14 @@ const S = {
     },
     bookBtn: {
         width: '100%', padding: '13px',
-        background: 'linear-gradient(135deg, #4F46E5, #7C3AED)',
+        background: '#FF6600',
         color: '#fff', border: 'none', borderRadius: '14px',
         fontSize: '15px', fontWeight: '700', cursor: 'pointer',
-        boxShadow: '0 4px 20px rgba(79,70,229,0.5)',
+        boxShadow: '0 4px 20px rgba(255,102,0,0.5)',
         transition: 'opacity .2s', marginBottom: '8px',
     },
     loginHint: { color: '#94A3B8', fontSize: '12px', textAlign: 'center', margin: 0 },
-    counter: {
-        position: 'absolute', top: '16px', right: '16px',
-        background: 'rgba(0,0,0,0.5)',
-        color: '#fff', fontSize: '12px', fontWeight: '600',
-        padding: '4px 10px', borderRadius: '20px',
-        backdropFilter: 'blur(4px)', zIndex: 10,
-    },
-    navBtn: {
-        position: 'absolute', right: '16px',
-        background: 'rgba(255,255,255,0.15)',
-        border: 'none', color: '#fff',
-        width: '38px', height: '38px', borderRadius: '50%',
-        cursor: 'pointer', fontSize: '14px',
-        backdropFilter: 'blur(4px)', zIndex: 10,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-    },
+
     center: {
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
@@ -585,10 +613,10 @@ const S = {
         zIndex: 9999, backdropFilter: 'blur(6px)',
     },
     successCard: {
-        background: 'linear-gradient(135deg, #1E1B4B, #312E81)',
+        background: '#1A365D',
         borderRadius: '24px', padding: '36px 40px',
         textAlign: 'center',
-        boxShadow: '0 20px 60px rgba(79,70,229,0.4)',
+        boxShadow: '0 20px 60px rgba(26,54,93,0.6)',
     },
     /* ── Booking confirmation bottom sheet ── */
     confirmBackdrop: {
