@@ -15,26 +15,27 @@ const paginate = (query) => {
 // GET /api/cars - public listing with filters + pagination
 router.get('/', async (req, res) => {
     try {
-        const { ac, driverIncluded, priceType, city } = req.query;
+        const { ac, driverIncluded, priceType, city, area, pincode } = req.query;
         const filter = { availability: true };
         if (ac !== undefined) filter.ac = ac === 'true';
         if (driverIncluded !== undefined) filter.driverIncluded = driverIncluded === 'true';
         if (priceType) filter.priceType = priceType;
+        
         if (city) {
-            // Match cars whose owner serves that city (approved + city match)
-            const matchingOwners = await CarOwner.find({
-                isApproved: true,
-                $or: [
-                    { city: { $regex: city, $options: 'i' } },
-                    { serviceCities: { $regex: city, $options: 'i' } },
-                ],
-            }).select('_id').lean();
-            filter.ownerId = { $in: matchingOwners.map(o => o._id) };
-        } else {
-            // No city filter — still restrict to approved owners only
-            const approvedOwners = await CarOwner.find({ isApproved: true }).select('_id').lean();
-            filter.ownerId = { $in: approvedOwners.map(o => o._id) };
+            filter.city = { $regex: city, $options: 'i' };
         }
+        
+        if (area) {
+            filter.serviceAreas = { $regex: area, $options: 'i' };
+        }
+        
+        if (pincode) {
+            filter.pincode = pincode;
+        }
+
+        // Restrict to approved owners only
+        const approvedOwners = await CarOwner.find({ isApproved: true }).select('_id').lean();
+        filter.ownerId = { $in: approvedOwners.map(o => o._id) };
 
         const { page, limit, skip } = paginate(req.query);
         const [cars, total] = await Promise.all([

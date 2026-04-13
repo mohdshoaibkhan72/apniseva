@@ -6,6 +6,14 @@ const bookingSchema = new mongoose.Schema({
     providerType: { type: String, enum: ['labour', 'car'], required: true },
     carId: { type: mongoose.Schema.Types.ObjectId, ref: 'Car' },
     status: { type: String, enum: ['pending', 'confirmed', 'completed', 'cancelled'], default: 'pending', index: true },
+    bookingType: { type: String, enum: ['direct', 'broadcast'], default: 'direct' },
+    location: {
+        type: { type: String, enum: ['Point'], default: 'Point' },
+        coordinates: { type: [Number] } // [longitude, latitude]
+    },
+    address: { type: String },
+    serviceCategory: { type: String },
+    broadcastRadius: { type: Number, default: 5 }, // current search radius for broadcast
     notes: { type: String },
     review: {
         rating: { type: Number, min: 1, max: 5 },
@@ -13,6 +21,9 @@ const bookingSchema = new mongoose.Schema({
         createdAt: { type: Date },
     },
 }, { timestamps: true });
+
+// Geo-spatial index
+bookingSchema.index({ location: '2dsphere' });
 
 // Compound index for provider dashboard query
 bookingSchema.index({ providerId: 1, createdAt: -1 });

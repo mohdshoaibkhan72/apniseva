@@ -4,7 +4,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { useNavigate, useLocation } from "react-router-dom";
 import api from "../api";
 import toast from "react-hot-toast";
-import CITIES from "../utils/cities";
+
 
 const STATUS_COLORS = {
   pending: "#F97316",
@@ -26,6 +26,9 @@ export default function LabourDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef();
+  const [availableJobs, setAvailableJobs] = useState([]);
+  const [isOnline, setIsOnline] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
   // ── Video state ──
   const [myVideos, setMyVideos] = useState([]);
   const [videoUrl, setVideoUrl] = useState('');
@@ -45,6 +48,31 @@ export default function LabourDashboard() {
   const [pwError, setPwError] = useState('');
   const [serviceCities, setServiceCities] = useState([]);
   const [savingCities, setSavingCities] = useState(false);
+  const [locations, setLocations] = useState([]);
+  const [availableAreas, setAvailableAreas] = useState([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/locations');
+        setLocations(data);
+      } catch (err) { console.error('Failed to fetch locations', err); }
+    })();
+  }, []);
+
+  // Update available areas when service cities change
+  useEffect(() => {
+    const areas = [];
+    serviceCities.forEach(cityName => {
+      const loc = locations.find(l => l.city === cityName);
+      if (loc && loc.areas) {
+        loc.areas.forEach(a => {
+           if (!areas.includes(a)) areas.push(a);
+        });
+      }
+    });
+    setAvailableAreas(areas);
+  }, [serviceCities, locations]);
 
   const skillOptions = [
     "Electrician",
@@ -77,6 +105,21 @@ export default function LabourDashboard() {
     try {
       const { data } = await api.get("/labours/my/stats");
       setViewStats(data);
+    } catch {}
+  };
+
+  const fetchAvailableJobs = async () => {
+    try {
+      if (!profile?.location?.coordinates) return;
+      const { data } = await api.get("/booking/available", {
+        params: {
+          lat: profile.location.coordinates[1],
+          lng: profile.location.coordinates[0],
+          radius: profile.workRadius || 10,
+          category: profile.skills?.[0], // simple match for first skill
+        }
+      });
+      setAvailableJobs(data);
     } catch {}
   };
 
@@ -170,7 +213,11 @@ export default function LabourDashboard() {
   useEffect(() => {
     if (activeTab !== "bookings") return;
     fetchBookings();
-    const interval = setInterval(fetchBookings, 15000);
+    fetchAvailableJobs();
+    const interval = setInterval(() => {
+        fetchBookings();
+        fetchAvailableJobs();
+    }, 15000);
     return () => clearInterval(interval);
   }, [activeTab]);
 
@@ -178,6 +225,7 @@ export default function LabourDashboard() {
     try {
       const { data } = await api.get("/labours/my");
       setProfile(data);
+      setIsOnline(data.isOnline);
       setServiceCities(data.serviceCities || []);
       setEditForm({
         skills: data.skills,
@@ -186,7 +234,10 @@ export default function LabourDashboard() {
         description: data.description,
         city: data.userId?.city || "",
         serviceCities: data.serviceCities || [],
+        serviceAreas: data.serviceAreas || [],
+        workRadius: data.workRadius || 5,
       });
+      setServiceCities(data.serviceCities || []);
     } catch {
       toast.error("प्रोफ़ाइल लोड नहीं हुई");
     } finally {
@@ -201,17 +252,44 @@ export default function LabourDashboard() {
     } catch {}
   };
 
-  const toggleAvailability = async () => {
+  const toggleOnlineStatus = async () => {
+    const nextStatus = !isOnline;
+    setGpsLoading(true);
+    
     try {
-      const { data } = await api.patch(`/labour/${profile._id}`, {
-        availability: !profile.availability,
-      });
-      setProfile(data);
-      toast.success(
-        data.availability ? t("availableNowText") : t("notAvailable"),
-      );
-    } catch {
-      toast.error("अपडेट नहीं हुआ");
+      // If going online, update location
+      if (nextStatus) {
+        if (!navigator.geolocation) {
+          toast.error("Geolocation not supported");
+        } else {
+            const pos = await new Promise((resolve, reject) => {
+              navigator.geolocation.getCurrentPosition(resolve, reject);
+            });
+            await api.patch('/labour/profile/location', {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude
+            });
+        }
+      }
+
+      const { data } = await api.patch('/labour/profile/online-status', { isOnline: nextStatus });
+      setIsOnline(data.isOnline);
+      toast.success(data.isOnline ? "You are now ONLINE 🟢" : "You are now OFFLINE 🔴");
+    } catch (err) {
+      toast.error("Failed to toggle status");
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  const handleAcceptBroadcastJob = async (jobId) => {
+    try {
+      await api.patch(`/booking/${jobId}/accept-broadcast`);
+      toast.success("Job Accepted! 🎉 It's now in your active bookings.");
+      fetchBookings();
+      fetchAvailableJobs();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to accept job");
     }
   };
 
@@ -522,11 +600,45 @@ export default function LabourDashboard() {
             <label className="toggle">
               <input
                 type="checkbox"
-                checked={profile?.availability || false}
-                onChange={toggleAvailability}
+                checked={isOnline}
+                onChange={toggleOnlineStatus}
+                disabled={gpsLoading}
               />
               <span className="toggle-slider" />
             </label>
+          </div>
+          {gpsLoading && <div style={{ fontSize: '11px', color: '#3B82F6', textAlign: 'right', marginTop: '4px' }}>Updating location...</div>}
+
+          {/* Broadcast Jobs for Workers */}
+          <div style={{ marginTop: '20px' }}>
+            <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              🌍 Available Jobs Near You 
+              <span style={{ fontSize: '10px', background: '#F87171', color: 'white', padding: '2px 8px', borderRadius: '12px' }}>{availableJobs.length}</span>
+            </h3>
+            {availableJobs.length === 0 ? (
+                <div style={{ padding: '20px', textAlign: 'center', background: '#F8FAFC', borderRadius: '12px', color: '#64748B', fontSize: '13px', border: '1.5px dashed #E2E8F0' }}>
+                    No broadcast jobs in your area right now.
+                </div>
+            ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {availableJobs.map(job => (
+                        <div key={job._id} style={{ background: 'white', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '16px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                                <div style={{ fontSize: '15px', fontWeight: '800', color: '#111827' }}>{job.serviceCategory}</div>
+                                <div style={{ fontSize: '12px', fontWeight: '700', color: '#059669' }}>~ {job.distance?.toFixed(1) || 'Nearby'} km</div>
+                            </div>
+                            <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '4px' }}>📍 {job.address || 'Location provided'}</div>
+                            {job.notes && <div style={{ fontSize: '12px', color: '#4B5563', fontStyle: 'italic', marginBottom: '10px', padding: '8px', background: '#F9FAFB', borderRadius: '8px' }}>"{job.notes}"</div>}
+                            <button 
+                                onClick={() => handleAcceptBroadcastJob(job._id)}
+                                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: 'none', background: '#1E3A8A', color: 'white', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
+                            >
+                                Accept Job
+                            </button>
+                        </div>
+                    ))}
+                </div>
+            )}
           </div>
 
           {/* Profile Summary */}
@@ -730,7 +842,7 @@ export default function LabourDashboard() {
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#374151", marginBottom: "5px" }}>{t("city")} ({lang === "hi" ? "मुख्य शहर" : "Primary City"})</label>
                       <select className="input-field" value={editNameForm.city} onChange={(e) => setEditNameForm((f) => ({ ...f, city: e.target.value }))} style={{ padding: "10px 12px", fontSize: "14px" }}>
                         <option value="">{t("selectCity")}</option>
-                        {CITIES.map((c) => (<option key={c.en} value={c.en}>{lang === "hi" ? c.hi : c.en}</option>))}
+                        {locations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city}</option>))}
                       </select>
                     </div>
                     <div style={{ display: "flex", gap: "8px" }}>
@@ -786,22 +898,73 @@ export default function LabourDashboard() {
                       </div>
                     </div>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
-                      {CITIES.map((c) => {
-                        const selected = serviceCities.includes(c.en);
+                      {locations.map((c) => {
+                        const selected = serviceCities.includes(c.city);
+                        const label = lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city;
                         return (
-                          <button key={c.en} type="button"
-                            onClick={() => toggleCity(c.en)}
+                          <button key={c._id} type="button"
+                            onClick={() => toggleCity(c.city)}
                             style={{ padding: "8px 16px", borderRadius: "20px", fontSize: "13px", fontWeight: "700",
                               border: `2px solid ${selected ? "#1E3A8A" : "#BFDBFE"}`,
                               background: selected ? "#1E3A8A" : "white",
                               color: selected ? "white" : "#3730A3",
                               cursor: "pointer", transition: "all 0.15s",
                               boxShadow: selected ? "0 2px 8px rgba(30,58,138,0.25)" : "none" }}>
-                            {lang === "hi" ? c.hi : c.en} {selected ? "✓" : "+"}
+                            {label} {selected ? "✓" : "+"}
                           </button>
                         );
                       })}
                     </div>
+
+                    {/* Neighborhoods / Areas selection */}
+                    {availableAreas.length > 0 && (
+                      <div style={{ marginTop: '16px' }}>
+                         <div style={{ fontSize: '13px', fontWeight: '800', color: '#1E40AF', marginBottom: '8px' }}>
+                           🏙️ {lang === 'hi' ? 'मोहल्ला / विशिष्ट क्षेत्र चुनें' : 'Select Neighborhoods / Specific Areas'}
+                         </div>
+                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                           {availableAreas.map(area => {
+                             const sel = (editForm.serviceAreas || []).includes(area);
+                             return (
+                               <button key={area} type="button" 
+                                 onClick={() => setEditForm(prev => ({ 
+                                   ...prev, 
+                                   serviceAreas: (prev.serviceAreas || []).includes(area) 
+                                     ? prev.serviceAreas.filter(a => a !== area) 
+                                     : [...(prev.serviceAreas || []), area] 
+                                 }))}
+                                 style={{
+                                   padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
+                                   border: `1.5px solid ${sel ? '#2563EB' : '#E2E8F0'}`,
+                                   background: sel ? '#EFF6FF' : 'white',
+                                   color: sel ? '#2563EB' : '#64748B',
+                                   cursor: 'pointer'
+                                 }}
+                               >{area} {sel ? '✓' : '+'}</button>
+                             )
+                           })}
+                         </div>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={async () => {
+                        if (!profile?._id) return;
+                        setSavingCities(true);
+                        try {
+                          await api.patch(`/labour/${profile._id}`, { 
+                            serviceCities,
+                            serviceAreas: editForm.serviceAreas || []
+                          });
+                          setProfile(prev => prev ? { ...prev, serviceCities, serviceAreas: editForm.serviceAreas } : prev);
+                          toast.success(lang === "hi" ? "सेवा क्षेत्र अपडेट हुआ! ✅" : "Service areas updated! ✅");
+                        } catch { toast.error("Update failed"); }
+                        finally { setSavingCities(false); }
+                      }}
+                      disabled={savingCities}
+                      style={{ marginTop: "16px", width: "100%", padding: "12px", background: "#1E3A8A", color: "white", border: "none", borderRadius: "10px", fontSize: "14px", fontWeight: "700", cursor: "pointer", opacity: savingCities ? 0.7 : 1 }}>
+                      {savingCities ? "Saving..." : "Save Selection"}
+                    </button>
                     {serviceCities.length > 0 && (
                       <div style={{ fontSize: "12px", color: "#3730A3", fontWeight: "600", marginBottom: "10px" }}>
                         ✅ {serviceCities.length} {lang === "hi" ? "शहर चुने गए" : "cities selected"}: {serviceCities.join(", ")}

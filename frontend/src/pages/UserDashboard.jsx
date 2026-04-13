@@ -8,15 +8,11 @@ import toast from 'react-hot-toast';
 import BottomNav from '../components/BottomNav';
 import LabourCard from '../components/LabourCard';
 import CarCard from '../components/CarCard';
-import CITIES from '../utils/cities';
 import CityModal, { STORAGE_KEY as CITY_KEY } from '../components/CityModal';
+import MapPicker from '../components/MapPicker';
 
 // Hindi labels for city filter pills
-const CITY_LABELS_HI = {
-  'Nowrozabad': 'नवरोज़ाबाद',
-  'Birshingpur Pali': 'बीरसिंहपुर पाली',
-  'Dindori': 'डिंडोरी',
-};
+// Dynamic city labels will be built from backend data
 
 const STATUS_COLORS = {
   pending: '#F97316',
@@ -73,6 +69,41 @@ function ReviewModal({ booking, onClose, onSubmit }) {
   );
 }
 
+const MAP_LIBRARIES = ['places'];
+
+function WorkersMap({ workers, center }) {
+  const { isLoaded } = useJsApiLoader({
+    id: 'google-map-script',
+    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
+    libraries: MAP_LIBRARIES
+  });
+
+  return isLoaded ? (
+    <GoogleMap
+      mapContainerStyle={{ width: '100%', height: '400px', borderRadius: '16px' }}
+      center={center || { lat: 28.6139, lng: 77.2090 }}
+      zoom={12}
+      options={{ disableDefaultUI: true, zoomControl: true }}
+    >
+      {workers.map(w => w.location?.coordinates && (
+        <Marker 
+          key={w._id} 
+          position={{ lat: w.location.coordinates[1], lng: w.location.coordinates[0] }} 
+          title={w.userId?.name}
+          icon={{
+            url: w.profileImage || "https://cdn-icons-png.flaticon.com/512/1077/1077012.png",
+            scaledSize: new window.google.maps.Size(30, 30),
+            origin: new window.google.maps.Point(0, 0),
+            anchor: new window.google.maps.Point(15, 15),
+          }}
+        />
+      ))}
+    </GoogleMap>
+  ) : <div style={{ height: '400px', background: '#F1F5F9', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading Map...</div>;
+}
+
+import { GoogleMap, useJsApiLoader, Marker } from '@react-google-maps/api';
+
 // ─── Enhanced Profile Tab ─────────────────────────────────────────────────────
 function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
   const { t, lang, switchLang } = useLanguage();
@@ -80,6 +111,16 @@ function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ name: user?.name || '', city: user?.city || '' });
+  const [availableLocations, setAvailableLocations] = useState([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/locations');
+        setAvailableLocations(data);
+      } catch (err) { console.error('Failed to load locations', err); }
+    })();
+  }, []);
   const [editLoading, setEditLoading] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ oldPassword: '', newPassword: '', confirm: '' });
@@ -244,8 +285,8 @@ function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
                 style={{ padding: '10px 12px', fontSize: '14px' }}
               >
                 <option value="">{t('selectCity')}</option>
-                {CITIES.map(c => (
-                  <option key={c.en} value={c.en}>{lang === 'hi' ? c.hi : c.en}</option>
+                {availableLocations.map(loc => (
+                  <option key={loc._id} value={loc.city}>{loc.city}</option>
                 ))}
               </select>
             </div>
@@ -317,19 +358,23 @@ function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
 }
 
 // ─── City Picker Row ──────────────────────────────────────────────────────────
-// Shows chosen city as a single button; tap to open an inline popup to change
-function CityPickerRow({ city, lang, onCityChange }) {
+function CityPickerRow({ city, lang, onCityChange, locations = [] }) {
   const [open, setOpen] = useState(false);
 
+  // Helper for Hindi labels
+  const getLabel = (cEn) => {
+    if (lang !== 'hi') return cEn;
+    const labels = { 'Nowrozabad': 'नवरोज़ाबाद', 'Birshingpur Pali': 'बीरसिंहपुर पाली', 'Dindori': 'डिंडोरी' };
+    return labels[cEn] || cEn;
+  };
+
   const cityLabel = city
-    ? (lang === 'hi' ? (CITY_LABELS_HI[city] || city) : city)
+    ? getLabel(city)
     : (lang === 'hi' ? 'सभी शहर' : 'All Cities');
 
   return (
     <div style={{ position: 'relative', paddingBottom: 12, marginTop: 4 }}>
-      {/* Thin divider above city row for visual gap from skill chips */}
       <div style={{ borderTop: '1px dashed #E2E8F0', marginBottom: 10 }} />
-
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600, flexShrink: 0 }}>
           🏙️ {lang === 'hi' ? 'शहर' : 'City'}:
@@ -350,8 +395,6 @@ function CityPickerRow({ city, lang, onCityChange }) {
           {cityLabel}
           <span style={{ fontSize: 10, opacity: 0.8 }}>{open ? '▲' : '▼'}</span>
         </button>
-
-        {/* Clear button */}
         {city && (
           <button
             onClick={() => { onCityChange(''); setOpen(false); }}
@@ -360,10 +403,8 @@ function CityPickerRow({ city, lang, onCityChange }) {
         )}
       </div>
 
-      {/* Inline dropdown popup */}
       {open && (
         <>
-          {/* Backdrop to close on outside click */}
           <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 50 }} />
           <div style={{
             position: 'absolute', top: '100%', left: 0, zIndex: 60,
@@ -371,7 +412,6 @@ function CityPickerRow({ city, lang, onCityChange }) {
             borderRadius: 14, boxShadow: '0 8px 24px rgba(15,23,42,0.12)',
             padding: 8, minWidth: 200, marginTop: 2,
           }}>
-            {/* "All" option */}
             <button
               onClick={() => { onCityChange(''); setOpen(false); }}
               style={{
@@ -381,17 +421,15 @@ function CityPickerRow({ city, lang, onCityChange }) {
                 color: !city ? '#4338CA' : '#374151',
                 fontWeight: !city ? 700 : 500, fontSize: 13, cursor: 'pointer',
               }}
-            >
-              🌐 {lang === 'hi' ? 'सभी शहर' : 'All Cities'}
-            </button>
+            >🌐 {lang === 'hi' ? 'सभी शहर' : 'All Cities'}</button>
 
-            {CITIES.map(c => {
-              const label = lang === 'hi' ? (CITY_LABELS_HI[c.en] || c.en) : c.en;
-              const active = city === c.en;
+            {locations.map(c => {
+              const label = getLabel(c.city);
+              const active = city === c.city;
               return (
                 <button
-                  key={c.en}
-                  onClick={() => { onCityChange(c.en); setOpen(false); }}
+                  key={c._id}
+                  onClick={() => { onCityChange(c.city); setOpen(false); }}
                   style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                     width: '100%', textAlign: 'left', padding: '8px 12px',
@@ -437,7 +475,29 @@ export default function UserDashboard() {
   });
   const [reviewTarget, setReviewTarget] = useState(null);
   const [showCitySugg, setShowCitySugg] = useState(false);
+  const [showBroadcastForm, setShowBroadcastForm] = useState(false);
+  const [broadcastData, setBroadcastData] = useState({ 
+    serviceCategory: '', 
+    notes: '', 
+    address: '', 
+    broadcastRadius: 5,
+    location: { lat: 28.6139, lng: 77.2090 }
+  });
+  const [broadcastLoading, setBroadcastLoading] = useState(false);
+  const [showMapView, setShowMapView] = useState(false);
+  const [userLocation, setUserLocation] = useState(null);
+  const [activeArea, setActiveArea] = useState('All');
+  const [availableLocations, setAvailableLocations] = useState([]);
   const skipNextServicesFetch = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/locations');
+        setAvailableLocations(data);
+      } catch (err) { console.error('Failed to load locations', err); }
+    })();
+  }, []);
 
   useEffect(() => {
     if (location.state?.openTab) {
@@ -471,14 +531,14 @@ export default function UserDashboard() {
   useEffect(() => {
     if (activeTab === 'services') {
       if (skipNextServicesFetch.current) { skipNextServicesFetch.current = false; return; }
-      fetchLabours();
+      fetchLabours(1, false, undefined, true); // bust cache on area/tab change
     }
     if (activeTab === 'cars') fetchCars();
     if (activeTab === 'bookings') {
       if (!user) { navigate('/login'); return; }
       fetchBookings();
     }
-  }, [activeTab]);
+  }, [activeTab, activeArea]);
 
   useEffect(() => {
     if (activeTab !== 'bookings') return;
@@ -492,6 +552,7 @@ export default function UserDashboard() {
     const city = cityOverride !== undefined ? cityOverride : filters.city;
     const params = { page, limit: 20 };
     if (city) params.city = city;
+    if (activeArea && activeArea !== 'All') params.area = activeArea;
     if (skill) params.skills = skill;
 
     // Only cache page-1 no-append requests; bypass cache on explicit user searches
@@ -576,6 +637,32 @@ export default function UserDashboard() {
     window.open(`tel:${phone}`, '_self');
   };
 
+  const handleBroadcastSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) { navigate('/login'); return; }
+    if (!broadcastData.serviceCategory) { toast.error('Please select a service'); return; }
+    
+    setBroadcastLoading(true);
+    try {
+      await api.post('/booking/broadcast', {
+        serviceCategory: broadcastData.serviceCategory,
+        notes: broadcastData.notes,
+        address: broadcastData.address,
+        latitude: broadcastData.location.lat,
+        longitude: broadcastData.location.lng,
+        broadcastRadius: broadcastData.broadcastRadius,
+      });
+      toast.success('📢 Job Broadcasted! Nearby workers have been notified.');
+      setShowBroadcastForm(false);
+      setActiveTab('bookings');
+      fetchBookings();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Broadcast failed');
+    } finally {
+      setBroadcastLoading(true);
+    }
+  };
+
   const handleCancelBooking = async (bookingId) => {
     if (!window.confirm(t('cancelBookingConfirm'))) return;
     try {
@@ -616,7 +703,6 @@ export default function UserDashboard() {
           }}
         />
       )}
-      {/* Header — clean, no city chip */}
       <div className="app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <div style={{ fontSize: '18px', fontWeight: '900', color: '#0F172A', letterSpacing: '-0.5px' }}>{t('appName')}</div>
@@ -625,6 +711,14 @@ export default function UserDashboard() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {activeTab === 'services' && (
+             <button 
+                onClick={() => setShowMapView(!showMapView)}
+                style={{ width: '33px', height: '33px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', border: '1.5px solid #E2E8F0', color: showMapView ? '#1E3A8A' : '#374151', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}
+             >
+                {showMapView ? '📋' : '🗺️'}
+             </button>
+          )}
           {/* Language toggle */}
           <button
             onClick={() => switchLang(lang === 'en' ? 'hi' : 'en')}
@@ -663,6 +757,79 @@ export default function UserDashboard() {
       {/* Services Tab */}
       {activeTab === "services" && (
         <div>
+          {/* Broadcast Section */}
+          <div style={{ margin: '16px', padding: '16px', borderRadius: '15px', background: 'linear-gradient(135deg, #10B981, #059669)', color: 'white' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h3 style={{ fontSize: '16px', fontWeight: '800' }}>📢 {t('broadcastJobTitle') || 'Need Help Fast?'}</h3>
+                <p style={{ fontSize: '11px', opacity: 0.9 }}>{t('broadcastJobSub') || 'Post a job and get responses from nearby workers.'}</p>
+              </div>
+              <button 
+                onClick={() => setShowBroadcastForm(v => !v)}
+                style={{ padding: '8px 16px', borderRadius: '10px', background: 'white', color: '#059669', border: 'none', fontWeight: '800', fontSize: '12px', cursor: 'pointer' }}
+              >
+                {showBroadcastForm ? 'Close' : 'Post Now'}
+              </button>
+            </div>
+
+            {showBroadcastForm && (
+              <form onSubmit={handleBroadcastSubmit} style={{ marginTop: '16px', background: 'white', padding: '16px', borderRadius: '12px', color: '#1E293B', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Service Required</label>
+                  <select 
+                    className="input-field" 
+                    value={broadcastData.serviceCategory} 
+                    onChange={e => setBroadcastData(prev => ({ ...prev, serviceCategory: e.target.value }))}
+                    style={{ fontSize: '13px' }}
+                  >
+                    <option value="">Select Service</option>
+                    {['Electrician', 'Plumber', 'Carpenter', 'Mason', 'Beautician', 'AC Technician', 'Mehndi Artist', 'Helper'].map(s => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Service Location (Map)</label>
+                  <MapPicker 
+                    center={broadcastData.location} 
+                    onLocationSelect={(loc) => setBroadcastData(prev => ({ ...prev, location: loc }))} 
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Full Address</label>
+                  <input 
+                    className="input-field" 
+                    placeholder="House No, Street, Landmark" 
+                    value={broadcastData.address}
+                    onChange={e => setBroadcastData(prev => ({ ...prev, address: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Job Details (Notes)</label>
+                  <textarea 
+                    className="input-field" 
+                    rows={2} 
+                    placeholder="Describe the problem..." 
+                    value={broadcastData.notes}
+                    onChange={e => setBroadcastData(prev => ({ ...prev, notes: e.target.value }))}
+                  />
+                </div>
+
+                <button 
+                  type="submit" 
+                  className="btn-primary" 
+                  disabled={broadcastLoading}
+                  style={{ background: '#059669', border: 'none', padding: '12px' }}
+                >
+                  {broadcastLoading ? 'Posting...' : '🚀 Broadcast Job'}
+                </button>
+              </form>
+            )}
+          </div>
+
           {/* Recent Videos Banner / Entry */}
           <div
             onClick={() => navigate("/reels")}
@@ -775,14 +942,44 @@ export default function UserDashboard() {
             <CityPickerRow
               city={filters.city}
               lang={lang}
+              locations={availableLocations}
               onCityChange={(next) => {
                 setFilters(prev => ({ ...prev, city: next }));
+                setActiveArea('All');
                 fetchLabours(1, false, undefined, true, next);
               }}
             />
+
+            {/* Area Filter (Sub-locations) */}
+            {filters.city && availableLocations.find(l => l.city === filters.city)?.areas?.length > 0 && (
+              <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '10px', marginTop: '4px', scrollbarWidth: 'none' }}>
+                <button
+                  onClick={() => setActiveArea('All')}
+                  style={{
+                    flexShrink: 0, padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
+                    border: '1px solid #E2E8F0', background: activeArea === 'All' ? '#1E3A8A' : '#F8FAFC',
+                    color: activeArea === 'All' ? 'white' : '#64748B'
+                  }}
+                >📍 All Areas</button>
+                {availableLocations.find(l => l.city === filters.city).areas.map(area => (
+                  <button
+                    key={area}
+                    onClick={() => setActiveArea(area)}
+                    style={{
+                      flexShrink: 0, padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
+                      border: '1px solid #E2E8F0', background: activeArea === area ? '#1E3A8A' : '#F8FAFC',
+                      color: activeArea === area ? 'white' : '#64748B'
+                    }}
+                  >{area}</button>
+                ))}
+              </div>
+            )}
           </div>
+          
           <div style={{ padding: '16px' }}>
-            {loading ? (
+            {showMapView ? (
+                <WorkersMap workers={labours} center={broadcastData.location} />
+            ) : loading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}><div className="spinner" /></div>
             ) : labours.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '48px 20px', color: '#64748B' }}>
