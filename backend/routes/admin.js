@@ -9,6 +9,7 @@ const CallLog = require('../models/CallLog');
 const PwaInstall = require('../models/PwaInstall');
 const GuestToken = require('../models/GuestToken');
 const Banner = require('../models/Banner');
+const Location = require('../models/Location');
 const { protect, authorize } = require('../middleware/auth');
 const { upload } = require('../config/cloudinary');
 
@@ -740,6 +741,89 @@ router.patch('/admin-banners/:id', protect, authorize('admin'), async (req, res)
         const banner = await Banner.findByIdAndUpdate(req.params.id, req.body, { new: true });
         if (!banner) return res.status(404).json({ message: 'Banner not found' });
         res.json(banner);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// ─── Location routes ────────────────────────────────────────────────────────
+// GET /api/admin/locations - get all locations
+router.get('/locations', protect, authorize('admin'), async (req, res) => {
+    try {
+        const locations = await Location.find().sort({ city: 1 });
+        res.json(locations);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// POST /api/admin/locations - add new location
+router.post('/locations', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { city, pincode, areas, location: geoLoc, serviceRadius, isActive } = req.body;
+        if (!city) return res.status(400).json({ message: 'City name is required' });
+        const location = await Location.create({ 
+            city, 
+            pincode, 
+            areas: areas || [], 
+            location: geoLoc,
+            serviceRadius: serviceRadius || 10,
+            isActive: isActive !== undefined ? isActive : true
+        });
+        res.status(201).json(location);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// PUT /api/admin/locations/:id - update location
+router.put('/locations/:id', protect, authorize('admin'), async (req, res) => {
+    try {
+        const location = await Location.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+        res.json(location);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/admin/locations/:id - remove location
+router.delete('/locations/:id', protect, authorize('admin'), async (req, res) => {
+    try {
+        const location = await Location.findByIdAndDelete(req.params.id);
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+        res.json({ message: 'Location deleted' });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// ── User Saved Addresses Management (Admin) ──
+
+// POST /api/admin/users/:userId/addresses - add an address to any user
+router.post('/users/:userId/addresses', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { label, address, location } = req.body;
+        const user = await User.findById(req.params.userId);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        user.savedAddresses.push({ label, address, location });
+        await user.save();
+        res.json({ message: 'Address added', addresses: user.savedAddresses });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/admin/users/:userId/addresses/:addrId - remove an address from any user
+router.delete('/users/:userId/addresses/:addrId', protect, authorize('admin'), async (req, res) => {
+    try {
+        const user = await User.findById(req.params.userId);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        user.savedAddresses = user.savedAddresses.filter(a => a._id.toString() !== req.params.addrId);
+        await user.save();
+        res.json({ message: 'Address removed', addresses: user.savedAddresses });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

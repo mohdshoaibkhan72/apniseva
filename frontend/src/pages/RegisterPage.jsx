@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api';
 import toast from 'react-hot-toast';
+import MapPicker from '../components/MapPicker';
 
-import CITIES from '../utils/cities';
+
 
 
 const skillOptions = [
@@ -22,9 +23,22 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [customSkill, setCustomSkill] = useState('');
   const [showCustomInput, setShowCustomInput] = useState(false);
+  const [workRadius, setWorkRadius] = useState(5);
+  const [selectedLocation, setSelectedLocation] = useState({ lat: 28.6139, lng: 77.2090 });
+  const [useLiveLocation, setUseLiveLocation] = useState(false);
   const { login } = useAuth();
+  const [locations, setLocations] = useState([]);
   const { t, lang } = useLanguage();
   const navigate = useNavigate();
+
+  useState(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/locations');
+        setLocations(data);
+      } catch (err) { console.error('Failed to fetch locations', err); }
+    })();
+  }, []);
 
   const roles = [
     { value: 'user', label: t('roleCustomerLabel'), desc: t('roleCustomerDesc') },
@@ -47,6 +61,26 @@ export default function RegisterPage() {
       if (!form.city) setForm(f => ({ ...f, city: cityEn }));
       return updated;
     });
+  };
+
+  const handleLiveLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error('Geolocation not supported by your browser');
+      return;
+    }
+    setUseLiveLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const newLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setSelectedLocation(newLoc);
+        setUseLiveLocation(false);
+        toast.success('Live location detected!');
+      },
+      (err) => {
+        toast.error('Could not get live location');
+        setUseLiveLocation(false);
+      }
+    );
   };
 
   const handleSubmit = async (e) => {
@@ -75,6 +109,13 @@ export default function RegisterPage() {
       if ((selectedRole === 'labour' || selectedRole === 'carowner') && serviceCities.length > 0) {
         payload.serviceCities = serviceCities;
       }
+      
+      if (selectedRole === 'labour') {
+        payload.latitude = selectedLocation.lat;
+        payload.longitude = selectedLocation.lng;
+        payload.workRadius = workRadius;
+      }
+
       const { data } = await api.post('/auth/register', payload);
       login(data);
       toast.success(`KroEasy पर स्वागत है, ${data.name}! 🎉`);
@@ -154,34 +195,18 @@ export default function RegisterPage() {
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '5px' }}>
               {t('cityReq')} {(selectedRole === 'labour' || selectedRole === 'carowner') ? '(Primary City)' : ''}
             </label>
-            {(selectedRole === 'labour' || selectedRole === 'carowner') ? (
-              // For workers: primary city auto-set from chips below, with manual override
-              <select
-                id="reg-city"
-                className="input-field"
-                value={form.city}
-                onChange={e => { setForm({ ...form, city: e.target.value }); setError(''); }}
-                style={{ appearance: 'auto' }}
-              >
-                <option value="">{t('selectCity')}</option>
-                {CITIES.map(c => (
-                  <option key={c.en} value={c.en}>{lang === 'hi' ? c.hi : c.en}</option>
-                ))}
-              </select>
-            ) : (
-              <select
-                id="reg-city"
-                className="input-field"
-                value={form.city}
-                onChange={e => { setForm({ ...form, city: e.target.value }); setError(''); }}
-                style={{ appearance: 'auto' }}
-              >
-                <option value="">{t('selectCity')}</option>
-                {CITIES.map(c => (
-                  <option key={c.en} value={c.en}>{lang === 'hi' ? c.hi : c.en}</option>
-                ))}
-              </select>
-            )}
+            <select
+              id="reg-city"
+              className="input-field"
+              value={form.city}
+              onChange={e => { setForm({ ...form, city: e.target.value }); setError(''); }}
+              style={{ appearance: 'auto' }}
+            >
+              <option value="">{t('selectCity')}</option>
+              {locations.map(c => (
+                <option key={c._id} value={c.city}>{lang === 'hi' ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city}</option>
+              ))}
+            </select>
           </div>
 
           {/* Multi-city service area for workers/car owners */}
@@ -208,20 +233,21 @@ export default function RegisterPage() {
                   : 'More cities = more customers! First city selected becomes your primary city.'}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                {CITIES.map(c => {
-                  const sel = serviceCities.includes(c.en);
+                {locations.map(c => {
+                  const sel = serviceCities.includes(c.city);
                   const accent = selectedRole === 'labour' ? '#1E3A8A' : '#C2410C';
                   const light = selectedRole === 'labour' ? '#BFDBFE' : '#FED7AA';
+                  const label = lang === 'hi' ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city;
                   return (
-                    <button key={c.en} type="button"
-                      onClick={() => toggleServiceCity(c.en)}
+                    <button key={c._id} type="button"
+                      onClick={() => toggleServiceCity(c.city)}
                       style={{ padding: '7px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '700',
                         border: `2px solid ${sel ? accent : light}`,
                         background: sel ? accent : 'white',
                         color: sel ? 'white' : accent,
                         cursor: 'pointer', transition: 'all 0.15s',
                         boxShadow: sel ? `0 2px 8px ${accent}40` : 'none' }}>
-                      {lang === 'hi' ? c.hi : c.en} {sel ? '✓' : '+'}
+                      {label} {sel ? '✓' : '+'}
                     </button>
                   );
                 })}
@@ -231,6 +257,60 @@ export default function RegisterPage() {
                   ✅ {serviceCities.length} {lang === 'hi' ? 'शहर चुने गए' : 'cities selected'}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Location Setup for Workers */}
+          {selectedRole === 'labour' && (
+            <div style={{ background: '#F8FAFC', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <span style={{ fontSize: '20px' }}>📍</span>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: '800', color: '#1E293B' }}>
+                    {lang === 'hi' ? 'कार्य क्षेत्र सेटअप करें' : 'Setup Work Area'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#64748B' }}>
+                    {lang === 'hi' ? 'अपना केंद्र चुनें और कार्य दायरा तय करें' : 'Set your center and service radius'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  onClick={handleLiveLocation}
+                  disabled={useLiveLocation}
+                  style={{
+                    flex: 1, padding: '10px', borderRadius: '8px', fontSize: '12px', fontWeight: '700',
+                    background: '#1E3A8A', color: 'white', border: 'none', cursor: 'pointer'
+                  }}
+                >
+                  {useLiveLocation ? 'Detecting...' : (lang === 'hi' ? '📍 लाइव लोकेशन लें' : '📍 Use Live Location')}
+                </button>
+              </div>
+
+              <MapPicker 
+                center={selectedLocation} 
+                onLocationSelect={setSelectedLocation} 
+                radius={workRadius}
+                showRadius={true}
+              />
+
+              <div style={{ marginTop: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '13px', fontWeight: '600' }}>{lang === 'hi' ? 'कार्य दायरा (Radius)' : 'Work Radius'}</label>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#1E3A8A' }}>{workRadius} KM</span>
+                </div>
+                <input
+                  type="range"
+                  min="2"
+                  max="50"
+                  step="1"
+                  value={workRadius}
+                  onChange={(e) => setWorkRadius(parseInt(e.target.value))}
+                  style={{ width: '100%', height: '6px', borderRadius: '5px', background: '#CBD5E1', accentColor: '#1E3A8A' }}
+                />
+              </div>
             </div>
           )}
 

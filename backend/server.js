@@ -52,6 +52,7 @@ app.use('/api/booking', require('./routes/booking'));
 app.use('/api/call-log', require('./routes/callLog'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/pwa', require('./routes/pwa'));
+app.use('/api/locations', require('./routes/location'));
 app.use('/api/citypartner', require('./routes/citypartner'));
 app.use('/api/videos',     require('./routes/video'));       // Reels / video feed
 

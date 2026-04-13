@@ -4,8 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import toast from 'react-hot-toast';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import MapPicker from '../components/MapPicker';
+import { Autocomplete, useJsApiLoader, GoogleMap, Marker, Circle } from '@react-google-maps/api';
+import React from 'react';
 
 const ADMIN_WA = import.meta.env.VITE_ADMIN_WHATSAPP || '';
+const MAP_LIBRARIES = ['places'];
 
 function openWhatsApp(b) {
   const pd = b.providerDetails;
@@ -53,8 +57,16 @@ function openWhatsApp(b) {
 
 
 export default function AdminDashboard() {
+  const { isLoaded } = useJsApiLoader({
+    id: 'google-map-script',
+    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
+    libraries: MAP_LIBRARIES
+  });
+
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState('overview');
+  const [autocomplete, setAutocomplete] = useState(null);
   const [stats, setStats] = useState(null);
   const [activity, setActivity] = useState({ recentBookings: [], recentCallLogs: [] });
   const [labours, setLabours] = useState([]);
@@ -64,7 +76,6 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState([]);
   const [userTotal, setUserTotal] = useState(0);
   const [providerStats, setProviderStats] = useState({ labourStats: [], carOwnerStats: [] });
-  const [activeTab, setActiveTab] = useState('overview');
   const [activitySubTab, setActivitySubTab] = useState('bookings');
   const [labourView, setLabourView] = useState('manage');
   const [carView, setCarView] = useState('manage');
@@ -100,6 +111,17 @@ export default function AdminDashboard() {
   // ── Videos state ──
   const [adminVideos, setAdminVideos] = useState([]);
   const [videoTabLoading, setVideoTabLoading] = useState(false);
+  // ── Locations state ──
+  const [locations, setLocations] = useState([]);
+  const [locLoading, setLocLoading] = useState(false);
+  const [locForm, setLocForm] = useState({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+  const [locEditId, setLocEditId] = useState(null);
+  const [locSaving, setLocSaving] = useState(false);
+  // ── User Addresses state ──
+  const [addrModalUser, setAddrModalUser] = useState(null);
+  const [addrForm, setAddrForm] = useState({ label: 'Home', address: '', location: { lat: 28.6139, lng: 77.2090 } });
+  const [addrSaving, setAddrSaving] = useState(false);
+  const [addrAutocomplete, setAddrAutocomplete] = useState(null);
 
   const sendBroadcast = async () => {
     if (!bcTitle.trim() || !bcBody.trim()) { toast.error('Title and message are required'); return; }
@@ -227,6 +249,108 @@ export default function AdminDashboard() {
     } catch { toast.error('Failed to save link'); }
   };
 
+  // ── Location Handlers ──
+  const fetchLocations = async () => {
+    setLocLoading(true);
+    try {
+      const { data } = await api.get('/admin/locations');
+      setLocations(data);
+    } catch { toast.error('Failed to load locations'); }
+    finally { setLocLoading(false); }
+  };
+
+  const saveLocation = async (e) => {
+    e.preventDefault();
+    if (!locForm.city.trim()) { toast.error('City name is required'); return; }
+    setLocSaving(true);
+    try {
+      const payload = { 
+        ...locForm, 
+        areas: locForm.areas.split(',').map(a => a.trim()).filter(Boolean),
+        location: {
+          type: 'Point',
+          coordinates: [locForm.location.lng, locForm.location.lat]
+        }
+      };
+      if (locEditId) {
+        const { data } = await api.put(`/admin/locations/${locEditId}`, payload);
+        setLocations(prev => prev.map(l => l._id === locEditId ? data : l));
+        toast.success('Location updated');
+      } else {
+        const { data } = await api.post('/admin/locations', payload);
+        setLocations(prev => [...prev, data]);
+        toast.success('Location added');
+      }
+      setLocForm({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+      setLocEditId(null);
+    } catch { toast.error('Failed to save location'); }
+    finally { setLocSaving(false); }
+  };
+
+  const deleteLocation = async (id) => {
+    if (!window.confirm('Delete this location?')) return;
+    try {
+      await api.delete(`/admin/locations/${id}`);
+      setLocations(prev => prev.filter(l => l._id !== id));
+      toast.success('Location deleted');
+    } catch { toast.error('Failed to delete'); }
+  };
+
+  const editLocation = (loc) => {
+    setLocEditId(loc._id);
+    setLocForm({
+      city: loc.city,
+      pincode: loc.pincode || '',
+      areas: (loc.areas || []).join(', '),
+      serviceRadius: loc.serviceRadius || 10,
+      isActive: loc.isActive !== undefined ? loc.isActive : true,
+      location: {
+        lat: loc.location?.coordinates?.[1] || 28.6139,
+        lng: loc.location?.coordinates?.[0] || 77.2090
+      }
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error('Geolocation is not supported by your browser');
+      return;
+    }
+    const tId = toast.loading('Fetching location...');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocForm(prev => ({ 
+          ...prev, 
+          location: { lat: pos.coords.latitude, lng: pos.coords.longitude } 
+        }));
+        toast.success('Location updated', { id: tId });
+      },
+      (err) => {
+        console.error(err);
+        toast.error('Could not get current location', { id: tId });
+      }
+    );
+  };
+
+  const onPlaceChanged = () => {
+    if (autocomplete !== null) {
+      const place = autocomplete.getPlace();
+      if (place.geometry) {
+        setLocForm(prev => ({
+          ...prev,
+          city: place.name || place.formatted_address,
+          location: {
+            lat: place.geometry.location.lat(),
+            lng: place.geometry.location.lng()
+          }
+        }));
+      }
+    } else {
+      console.log('Autocomplete is not loaded yet!');
+    }
+  };
+
   useEffect(() => { fetchAll(); }, []);
 
   const fetchAll = async () => {
@@ -343,6 +467,73 @@ export default function AdminDashboard() {
   };
   // ──────────────────────────────────────────────────────────────────────────
 
+  const onAddrPlaceChanged = () => {
+    if (addrAutocomplete !== null) {
+      const place = addrAutocomplete.getPlace();
+      if (place.geometry) {
+        setAddrForm(prev => ({
+          ...prev,
+          address: place.formatted_address || place.name,
+          location: {
+            lat: place.geometry.location.lat(),
+            lng: place.geometry.location.lng()
+          }
+        }));
+      }
+    }
+  };
+
+  const useCurrentAddrLocation = () => {
+    if (!navigator.geolocation) { toast.error('Not supported'); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+      setAddrForm(prev => ({ ...prev, location: { lat: pos.coords.latitude, lng: pos.coords.longitude } }));
+      toast.success('Location updated');
+    });
+  };
+
+  const saveUserAddress = async (e) => {
+    e.preventDefault();
+    if (!addrModalUser) return;
+    setAddrSaving(true);
+    try {
+      const payload = {
+        label: addrForm.label,
+        address: addrForm.address,
+        location: {
+          type: 'Point',
+          coordinates: [addrForm.location.lng, addrForm.location.lat]
+        }
+      };
+      await api.post(`/admin/users/${addrModalUser._id}/addresses`, payload);
+      toast.success('Address added');
+      // Refresh user data in list
+      const { data } = await api.get('/admin/users');
+      setUsers(data.data);
+      // Close modal
+      setAddrModalUser(null);
+      setAddrForm({ label: 'Home', address: '', location: { lat: 28.6139, lng: 77.2090 } });
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to add address');
+    } finally { setAddrSaving(false); }
+  };
+
+  const deleteUserAddress = async (userId, addrId) => {
+    if (!window.confirm('Delete this address?')) return;
+    try {
+      await api.delete(`/admin/users/${userId}/addresses/${addrId}`);
+      toast.success('Address deleted');
+      const { data } = await api.get('/admin/users');
+      setUsers(data.data);
+      // Update modal user if currently open
+      if (addrModalUser?._id === userId) {
+        setAddrModalUser(prev => ({
+          ...prev,
+          savedAddresses: prev.savedAddresses.filter(a => a._id !== addrId)
+        }));
+      }
+    } catch { toast.error('Failed to delete'); }
+  };
+
   const chartData = stats ? [
     { name: 'Users', value: stats.users, fill: '#1E3A8A' },
     { name: 'Providers', value: stats.labours, fill: '#F97316' },
@@ -378,12 +569,14 @@ export default function AdminDashboard() {
           { key: 'broadcast', label: '📣 Broadcast' },
           { key: 'cityPartners', label: '🏙️ City Partners' },
           { key: 'banners', label: '🖼️ Banners' },
+          { key: 'locations', label: '📍 Cities/Areas' },
           { key: 'videos', label: '🎬 Videos' },
         ].map(tab => (
           <button key={tab.key} onClick={() => {
             setActiveTab(tab.key);
             if (tab.key === 'cityPartners') fetchCityPartners();
             if (tab.key === 'banners') fetchBanners();
+            if (tab.key === 'locations') fetchLocations();
             if (tab.key === 'videos') {
               setVideoTabLoading(true);
               api.get('/videos/admin/all?limit=100')
@@ -697,18 +890,24 @@ export default function AdminDashboard() {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
                       <span className={`badge ${u.isSuspended ? 'badge-red' : 'badge-green'}`}>{u.isSuspended ? '⛔ Suspended' : '✅ Active'}</span>
-                      {u.role !== 'admin' && (
-                        <div style={{ display: 'flex', gap: '6px' }}>
-                          <button
-                            onClick={() => suspendUser(u._id, !u.isSuspended)}
-                            style={{ fontSize: '11px', padding: '4px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', background: u.isSuspended ? '#F0FDF4' : '#FEF2F2', color: u.isSuspended ? '#16A34A' : '#DC2626', fontWeight: '600' }}
-                          >{u.isSuspended ? 'Unsuspend' : 'Suspend'}</button>
-                          <button
-                            onClick={() => deleteUser(u._id, u.name)}
-                            style={{ fontSize: '11px', padding: '4px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', background: '#FEF2F2', color: '#DC2626', fontWeight: '700' }}
-                          >Delete</button>
-                        </div>
-                      )}
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button 
+                          onClick={() => setAddrModalUser(u)}
+                          style={{ fontSize: '11px', padding: '4px 10px', borderRadius: '6px', border: '1px solid #E2E8F0', cursor: 'pointer', background: 'white', color: '#1E3A8A', fontWeight: '700' }}
+                        >📍 Addresses ({u.savedAddresses?.length || 0})</button>
+                        {u.role !== 'admin' && (
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              onClick={() => suspendUser(u._id, !u.isSuspended)}
+                              style={{ fontSize: '11px', padding: '4px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', background: u.isSuspended ? '#F0FDF4' : '#FEF2F2', color: u.isSuspended ? '#16A34A' : '#DC2626', fontWeight: '600' }}
+                            >{u.isSuspended ? 'Unsuspend' : 'Suspend'}</button>
+                            <button
+                              onClick={() => deleteUser(u._id, u.name)}
+                              style={{ fontSize: '11px', padding: '4px 10px', borderRadius: '6px', border: 'none', cursor: 'pointer', background: '#FEF2F2', color: '#DC2626', fontWeight: '700' }}
+                            >Delete</button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -774,7 +973,7 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span className={`badge ${b.status === 'pending' ? 'badge-orange' : b.status === 'confirmed' ? 'badge-green' : 'badge-red'}`}>{b.status}</span>
+                        <span className={`badge ${b.status === 'pending' ? 'badge-orange' : b.status === 'confirmed' ? 'badge-green' : b.status === 'confirmed' ? 'badge-green' : 'badge-red'}`}>{b.status}</span>
                         <div style={{ fontSize: '11px', color: '#94a3b8' }}>{new Date(b.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</div>
                       </div>
                       {b.notes && <div style={{ marginTop: '6px', fontSize: '12px', color: '#374151', fontStyle: 'italic' }}>💬 "{b.notes}"</div>}
@@ -1421,6 +1620,225 @@ export default function AdminDashboard() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Locations Tab */}
+      {activeTab === 'locations' && (
+        <div style={{ padding: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <h3 style={{ fontSize: '16px', fontWeight: '800' }}>📍 Service Areas & Hubs</h3>
+            <span style={{ fontSize: '11px', background: '#F0FDF4', color: '#16A34A', padding: '4px 10px', borderRadius: '20px', fontWeight: '700', border: '1px solid #BBF7D0' }}>{locations.length} ACTIVE CITIES</span>
+          </div>
+          
+          {/* Hubs Overview Map */}
+          {!locLoading && locations.length > 0 && isLoaded && (
+            <div className="card" style={{ padding: '10px', marginBottom: '20px' }}>
+              <div style={{ fontSize: '12px', fontWeight: '800', color: '#64748B', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                🗺️ GLOBAL HUB OVERVIEW
+              </div>
+              <div style={{ height: '240px', borderRadius: '12px', overflow: 'hidden' }}>
+                <GoogleMap
+                  mapContainerStyle={{ width: '100%', height: '100%' }}
+                  center={locations[0].location?.coordinates ? { lat: locations[0].location.coordinates[1], lng: locations[0].location.coordinates[0] } : { lat: 28.6139, lng: 77.2090 }}
+                  zoom={5}
+                  options={{ disableDefaultUI: true, zoomControl: true }}
+                >
+                  {locations.map(loc => loc.location?.coordinates && (
+                    <React.Fragment key={loc._id}>
+                      <Marker 
+                        position={{ lat: loc.location.coordinates[1], lng: loc.location.coordinates[0] }} 
+                        label={{ text: loc.city[0], color: 'white', fontWeight: '800' }}
+                        title={loc.city}
+                      />
+                      <Circle 
+                        center={{ lat: loc.location.coordinates[1], lng: loc.location.coordinates[0] }}
+                        radius={(loc.serviceRadius || 10) * 1000}
+                        options={{ fillColor: '#3B82F6', fillOpacity: 0.1, strokeColor: '#3B82F6', strokeOpacity: 0.3, strokeWeight: 1 }}
+                      />
+                    </React.Fragment>
+                  ))}
+                </GoogleMap>
+              </div>
+            </div>
+          )}
+
+          {/* Add/Edit Form */}
+          <div className="card" style={{ padding: '24px', marginBottom: '24px', background: 'linear-gradient(to bottom right, #FFFFFF, #F8FAFC)', border: '1.5px solid #E2E8F0', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.05)' }}>
+            <h4 style={{ fontSize: '15px', fontWeight: '800', marginBottom: '16px', color: '#1E3A8A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {locEditId ? '✏️ EDIT SERVICE HUB' : '➕ REGISTER NEW SERVICE HUB'}
+            </h4>
+            <form onSubmit={saveLocation} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>CITY NAME *</label>
+                  {isLoaded ? (
+                    <Autocomplete onLoad={(ac) => setAutocomplete(ac)} onPlaceChanged={onPlaceChanged}>
+                      <input type="text" className="input-field" placeholder="e.g. Prayagraj" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />
+                    </Autocomplete>
+                  ) : <input type="text" className="input-field" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />}
+                </div>
+                <div>
+                    <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>PINCODE (OPTIONAL)</label>
+                    <input type="text" className="input-field" placeholder="e.g. 484555" value={locForm.pincode} onChange={e => setLocForm({...locForm, pincode: e.target.value})} />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>SUB-AREAS / WARDS (COMMA SEPARATED)</label>
+                <textarea className="input-field" style={{ minHeight: '60px', padding: '12px' }} placeholder="Civil Lines, Katra, Mumfordganj..." value={locForm.areas} onChange={e => setLocForm({...locForm, areas: e.target.value})} />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '16px', alignItems: 'end' }}>
+                <div>
+                    <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>
+                        SERVICE RADIUS: <span style={{ color: '#1E3A8A' }}>{locForm.serviceRadius} KM</span>
+                    </label>
+                    <input type="range" min="1" max="50" step="1" value={locForm.serviceRadius} onChange={e => setLocForm({...locForm, serviceRadius: parseInt(e.target.value)})} 
+                        style={{ width: '100%', accentColor: '#1E3A8A', cursor: 'pointer' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', background: '#F1F5F9', padding: '10px 14px', borderRadius: '12px', border: '1px solid #E2E8F0' }}>
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569' }}>HUB STATUS:</span>
+                    <label className="toggle">
+                        <input type="checkbox" checked={locForm.isActive} onChange={e => setLocForm({...locForm, isActive: e.target.checked})} />
+                        <span className="toggle-slider" />
+                    </label>
+                    <span style={{ fontSize: '11px', fontWeight: '800', color: locForm.isActive ? '#16A34A' : '#EF4444' }}>{locForm.isActive ? 'ACTIVE' : 'OFFLINE'}</span>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B' }}>📍 HUB PRECISION PICKER</label>
+                  <button type="button" onClick={handleUseCurrentLocation} style={{ fontSize: '11px', color: '#1E3A8A', background: '#EFF6FF', border: '1.5px solid #BFDBFE', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer', fontWeight: '800' }}>
+                    🎯 Use My Location
+                  </button>
+                </div>
+                <div style={{ height: '280px', borderRadius: '16px', overflow: 'hidden', border: '2px solid #E2E8F0' }}>
+                  <MapPicker 
+                    center={locForm.location} 
+                    radius={locForm.serviceRadius}
+                    showRadius={true}
+                    onLocationSelect={(loc) => setLocForm(prev => ({ ...prev, location: loc }))} 
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                <button type="submit" className="btn-primary" disabled={locSaving} style={{ flex: 2, padding: '14px', fontSize: '14px' }}>
+                    {locSaving ? 'PROCESSING...' : locEditId ? 'UPDATE SERVICE HUB' : 'REGISTER SERVICE HUB'}
+                </button>
+                {locEditId && <button type="button" onClick={() => { setLocEditId(null); setLocForm({ city:'', pincode:'', areas:'', serviceRadius:10, isActive:true, location: { lat: 28.6139, lng: 77.2090 } }); }} className="btn-outline" style={{ flex: 1 }}>CANCEL</button>}
+              </div>
+            </form>
+          </div>
+
+          {/* List */}
+          <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h4 style={{ fontSize: '14px', fontWeight: '800', color: '#64748B' }}>📜 REGISTERED HUBS</h4>
+            <button onClick={fetchLocations} style={{ fontSize: '11px', background: 'none', border: 'none', color: '#1E3A8A', fontWeight: '700', cursor: 'pointer' }}>REFRESH LIST 🔄</button>
+          </div>
+          {locLoading ? <div style={{ textAlign: 'center', padding: '40px' }}><div className="spinner" style={{ margin: '0 auto' }} /></div> : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {locations.length === 0 ? <div style={{ textAlign: 'center', padding: '60px', background: 'white', borderRadius: '20px', color: '#64748B', border: '1.5px dashed #E2E8F0' }}>No hubs found. Add your first service city above!</div> : locations.map(loc => (
+                <div key={loc._id} className="card" style={{ padding: '0', overflow: 'hidden', border: loc.isActive ? '1px solid #E2E8F0' : '1px solid #FECACA' }}>
+                  <div style={{ background: loc.isActive ? '#F8FAFC' : '#FEF2F2', padding: '12px 16px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '18px' }}>🏙️</span>
+                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#1E3A8A' }}>{loc.city}</div>
+                        {!loc.isActive && <span style={{ fontSize: '9px', background: '#DC2626', color: 'white', padding: '2px 6px', borderRadius: '4px', fontWeight: '800' }}>OFFLINE</span>}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                       <button onClick={() => editLocation(loc)} style={{ padding: '6px 12px', fontSize: '11px', borderRadius: '8px', border: 'none', background: 'white', color: '#1E3A8A', fontWeight: '800', cursor: 'pointer', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>EDIT</button>
+                       <button onClick={() => deleteLocation(loc._id)} style={{ padding: '6px 12px', fontSize: '11px', borderRadius: '8px', border: 'none', background: '#FEF2F2', color: '#DC2626', fontWeight: '800', cursor: 'pointer' }}>✕</button>
+                    </div>
+                  </div>
+                  <div style={{ padding: '16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                     <div>
+                        <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: '700', marginBottom: '4px' }}>COVERAGE AREA</div>
+                        <div style={{ fontSize: '13px', color: '#475569', fontWeight: '600' }}>📡 {loc.serviceRadius || 10} KM Radius</div>
+                        {loc.pincode && <div style={{ fontSize: '13px', color: '#475569', marginTop: '4px' }}>📮 PO: {loc.pincode}</div>}
+                     </div>
+                     <div>
+                        <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: '700', marginBottom: '4px' }}>SUB-AREAS</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                           {loc.areas?.slice(0, 3).map(a => <span key={a} style={{ fontSize: '10px', background: '#EEF2FF', padding: '2px 8px', borderRadius: '6px', color: '#4338CA', fontWeight: '600' }}>{a}</span>)}
+                           {loc.areas?.length > 3 && <span style={{ fontSize: '10px', color: '#64748B' }}>+{loc.areas.length - 3} more</span>}
+                        </div>
+                     </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Address Management Modal for User */}
+      {addrModalUser && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div style={{ background: 'white', borderRadius: '24px', width: '100%', maxWidth: '440px', maxHeight: '90vh', overflowY: 'auto', position: 'relative' }}>
+            <div style={{ padding: '20px', borderBottom: '1px solid #F1F5F9', position: 'sticky', top: 0, background: 'white', zIndex: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ fontSize: '16px', fontWeight: '800' }}>📍 Manage Addresses: {addrModalUser.name}</h3>
+              <button onClick={() => setAddrModalUser(null)} style={{ border: 'none', background: '#F1F5F9', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer' }}>✕</button>
+            </div>
+            
+            <div style={{ padding: '20px' }}>
+               {/* Current Addresses */}
+               <div style={{ marginBottom: '24px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: '800', color: '#64748B', display: 'block', marginBottom: '10px' }}>SAVED ADDRESSES</label>
+                  {addrModalUser.savedAddresses?.length === 0 ? (
+                    <div style={{ padding: '20px', textAlign: 'center', background: '#F8FAFC', borderRadius: '12px', color: '#94A3B8', fontSize: '13px' }}>No addresses found</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {addrModalUser.savedAddresses.map(addr => (
+                        <div key={addr._id} style={{ padding: '12px', background: '#F9FAFB', borderRadius: '14px', border: '1.5px solid #E2E8F0' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                             <span style={{ fontSize: '12px', fontWeight: '800', color: '#1E3A8A' }}>{addr.label}</span>
+                             <button onClick={() => deleteUserAddress(addrModalUser._id, addr._id)} style={{ padding: '4px 8px', fontSize: '10px', background: '#FEF2F2', color: '#DC2626', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>Delete</button>
+                          </div>
+                          <p style={{ fontSize: '12px', color: '#4B5563', lineHeight: '1.4' }}>{addr.address}</p>
+                          <div style={{ fontSize: '10px', color: '#94A3B8', marginTop: '6px' }}>📍 {addr.location?.coordinates?.[1].toFixed(6)}, {addr.location?.coordinates?.[0].toFixed(6)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+               </div>
+
+               {/* Add New Address */}
+               <div style={{ padding: '16px', background: '#EFF6FF', borderRadius: '16px', border: '1.5px solid #DBEAFE' }}>
+                  <h4 style={{ fontSize: '14px', fontWeight: '800', marginBottom: '12px', color: '#1E3A8A' }}>➕ Add New Address</h4>
+                  <form onSubmit={saveUserAddress} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div>
+                      <label style={{ fontSize: '11px', color: '#1E3A8A', fontWeight: '700' }}>Label (Home, Work, etc.)</label>
+                      <input type="text" className="input-field" value={addrForm.label} onChange={e => setAddrForm({...addrForm, label: e.target.value})} />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '11px', color: '#1E3A8A', fontWeight: '700' }}>Search Address</label>
+                      {isLoaded ? (
+                        <Autocomplete onLoad={ac => setAddrAutocomplete(ac)} onPlaceChanged={onAddrPlaceChanged}>
+                          <input type="text" className="input-field" placeholder="Search location..." value={addrForm.address} onChange={e => setAddrForm({...addrForm, address: e.target.value})} />
+                        </Autocomplete>
+                      ) : <input type="text" className="input-field" disabled={true} placeholder="Loading maps..." />}
+                    </div>
+                    
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <label style={{ fontSize: '11px', color: '#1E3A8A', fontWeight: '700' }}>Pin Location</label>
+                        <button type="button" onClick={useCurrentAddrLocation} style={{ fontSize: '10px', color: '#1E3A8A', background: 'white', border: '1px solid #BFDBFE', borderRadius: '4px', padding: '2px 6px', fontWeight: '700' }}>📍 Current Location</button>
+                      </div>
+                      <div style={{ height: '180px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #BFDBFE' }}>
+                        <MapPicker center={addrForm.location} onLocationSelect={loc => setAddrForm({...addrForm, location: loc})} />
+                      </div>
+                    </div>
+
+                    <button type="submit" className="btn-primary" disabled={addrSaving} style={{ padding: '12px', marginTop: '4px' }}>
+                      {addrSaving ? 'Saving...' : 'Add Address to User'}
+                    </button>
+                  </form>
+               </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
