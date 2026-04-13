@@ -19,33 +19,33 @@ import api from '../api';
 /* ── Secure origin check ── */
 const IS_SECURE =
     window.location.protocol === 'https:' ||
-    window.location.hostname  === 'localhost' ||
-    window.location.hostname  === '127.0.0.1';
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1';
 
 /* ── YouTube helpers ── */
 const embedUrl = (id) =>
     `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&controls=1&modestbranding=1&rel=0&playsinline=1&mute=1`;
-const thumbUrl  = (id) => `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
+const thumbUrl = (id) => `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
 const shortsUrl = (id) => `https://youtube.com/shorts/${id}`;
 
 export default function ReelsPage() {
-    const { user }      = useAuth();
-    const navigate      = useNavigate();
+    const { user } = useAuth();
+    const navigate = useNavigate();
 
-    const [videos, setVideos]           = useState([]);
-    const [loading, setLoading]         = useState(true);
-    const [currentIdx, setCurrentIdx]   = useState(0);
-    const [booking, setBooking]         = useState(false);
+    const [videos, setVideos] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [currentIdx, setCurrentIdx] = useState(0);
+    const [booking, setBooking] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);  // confirmation sheet
-    const [error, setError]             = useState('');
-    const [showGuide, setShowGuide]     = useState(false);  // Swipe up guide
+    const [error, setError] = useState('');
+    const [showGuide, setShowGuide] = useState(false);  // Swipe up guide
 
     /* Refs for swipe/drag detection */
-    const containerRef = useRef(null);   // outer page div  (thumbnail mode)
-    const swipeRef     = useRef(null);   // transparent overlay over iframe (HTTPS mode)
-    const startY       = useRef(0);
-    const isDragging   = useRef(false);
+    const containerRef = useRef(null);
+    const viewportRef = useRef(null);
+    const startY = useRef(0);
+    const isDragging = useRef(false);
 
     /* ── Fetch videos ────────────────────────────────────────────────────── */
     useEffect(() => {
@@ -97,7 +97,7 @@ export default function ReelsPage() {
         const dy = startY.current - e.changedTouches[0].clientY;
         if (Math.abs(dy) < 50) return;
         if (dy > 0) goNext();
-        else        goPrev();
+        else goPrev();
     }, [goNext, goPrev]);
 
     /* ── Mouse drag handler (desktop) ─────────────────────────────────── */
@@ -112,34 +112,32 @@ export default function ReelsPage() {
         const dy = startY.current - e.clientY;
         if (Math.abs(dy) < 50) return;
         if (dy > 0) goNext();
-        else        goPrev();
+        else goPrev();
     }, [goNext, goPrev]);
 
     /* ── Keyboard ↑/↓ arrow handler ──────────────────────────────────── */
     useEffect(() => {
         const handleKey = (e) => {
             if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); goNext(); }
-            if (e.key === 'ArrowUp'   || e.key === 'ArrowLeft')  { e.preventDefault(); goPrev(); }
+            if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); goPrev(); }
         };
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
     }, [goNext, goPrev]);
 
-    /* ── Attach touch + mouse events to correct element ──────────────── */
     useEffect(() => {
-        const el = IS_SECURE ? swipeRef.current : containerRef.current;
+        const el = viewportRef.current;
         if (!el) return;
-        // Touch
+
         el.addEventListener('touchstart', onTouchStart, { passive: true });
-        el.addEventListener('touchend',   onTouchEnd,   { passive: true });
-        // Mouse drag
+        el.addEventListener('touchend', onTouchEnd, { passive: true });
         el.addEventListener('mousedown', onMouseDown);
-        el.addEventListener('mouseup',   onMouseUp);
+        el.addEventListener('mouseup', onMouseUp);
         return () => {
             el.removeEventListener('touchstart', onTouchStart);
-            el.removeEventListener('touchend',   onTouchEnd);
-            el.removeEventListener('mousedown',  onMouseDown);
-            el.removeEventListener('mouseup',    onMouseUp);
+            el.removeEventListener('touchend', onTouchEnd);
+            el.removeEventListener('mousedown', onMouseDown);
+            el.removeEventListener('mouseup', onMouseUp);
         };
     }, [videos, onTouchStart, onTouchEnd, onMouseDown, onMouseUp]);
 
@@ -157,7 +155,7 @@ export default function ReelsPage() {
         setBooking(true);
         try {
             await api.post('/booking', {
-                providerId:   vid.uploaderId,
+                providerId: vid.uploaderId,
                 providerType: vid.uploaderType === 'labour' ? 'labour' : 'car',
             });
             setShowSuccess(true);
@@ -194,9 +192,9 @@ export default function ReelsPage() {
         </div>
     );
 
-    const vid     = videos[currentIdx];
+    const vid = videos[currentIdx];
     const profile = vid?.profile || {};
-    const owner   = vid?.userId  || {};
+    const owner = vid?.userId || {};
 
     return (
         <>
@@ -232,7 +230,7 @@ export default function ReelsPage() {
                                     ? <img src={owner.avatar} alt="" style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #FF6600' }} />
                                     : <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: '#1A365D', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '900', fontSize: '20px', border: '2px solid #FF6600', flexShrink: 0 }}>
                                         {owner.name?.[0]?.toUpperCase() || '?'}
-                                      </div>
+                                    </div>
                                 }
                                 <div style={{ flex: 1 }}>
                                     <p style={{ color: '#fff', fontWeight: '800', fontSize: '17px', margin: '0 0 3px' }}>{owner.name}</p>
@@ -298,8 +296,11 @@ export default function ReelsPage() {
 
             {/* ── Main Reel Track ── */}
             <div style={S.page}>
-                <div 
-                    ref={containerRef} 
+                {/* ── Fixed Swipe Capture Layer ── */}
+                <div ref={viewportRef} style={S.swipeZone} aria-hidden="true" />
+
+                <div
+                    ref={containerRef}
                     style={{
                         display: 'flex',
                         flexDirection: 'column',
@@ -309,23 +310,22 @@ export default function ReelsPage() {
                         transform: `translateY(-${currentIdx * 100}%)`,
                     }}
                 >
-                {videos.map((v, index) => {
-                    const isCurrent = index === currentIdx;
-                    const isAdjacent = Math.abs(index - currentIdx) <= 1;
-                    
-                    // Optimization: only render iframes for current and adjacent slides
-                    if (!isAdjacent && videos.length > 3) {
-                        return <div key={v.videoId} style={{ height: '100dvh', background: '#000', flexShrink: 0 }} />;
-                    }
+                    {videos.map((v, index) => {
+                        const isCurrent = index === currentIdx;
+                        const isAdjacent = Math.abs(index - currentIdx) <= 1;
 
-                    const p = v.profile || {};
-                    const o = v.userId || {};
+                        // Optimization: only render iframes for current and adjacent slides
+                        if (!isAdjacent && videos.length > 3) {
+                            return <div key={v.videoId} style={{ height: '100dvh', background: '#000', flexShrink: 0 }} />;
+                        }
 
-                    return (
-                        <div key={v._id || v.videoId} style={S.reelSlide}>
-                            {/* VIDEO AREA */}
-                            {IS_SECURE ? (
-                                <>
+                        const p = v.profile || {};
+                        const o = v.userId || {};
+
+                        return (
+                            <div key={v._id || v.videoId} style={S.reelSlide}>
+                                {/* VIDEO AREA */}
+                                {IS_SECURE ? (
                                     <iframe
                                         src={isCurrent ? embedUrl(v.videoId) : ''}
                                         title={v.title || 'Worker reel'}
@@ -333,86 +333,85 @@ export default function ReelsPage() {
                                         allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                                         allowFullScreen
                                     />
-                                    {isCurrent && <div ref={swipeRef} style={S.swipeZone} aria-hidden="true" />}
-                                </>
-                            ) : (
-                                <>
-                                    <img
-                                        src={thumbUrl(v.videoId)}
-                                        alt={v.title || 'Video thumbnail'}
-                                        style={S.thumbBg}
-                                        onError={(e) => {
-                                            if (!e.target.src.includes('hqdefault'))
-                                                e.target.src = `https://img.youtube.com/vi/${v.videoId}/hqdefault.jpg`;
-                                        }}
-                                    />
-                                    <a
-                                        href={shortsUrl(v.videoId)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        style={S.playBtn}
-                                    >
-                                        <svg viewBox="0 0 68 48" width="60" height="43">
-                                            <path d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.8 0 34 0 34 0S12.2 0 7.4 1.6c-2.9.8-5.1 3.1-5.9 6C0 12.5 0 24 0 24s0 11.5 1.5 16.3c.8 2.9 3 5.2 5.9 6C12.2 48 34 48 34 48s21.8 0 26.6-1.6c2.9-.8 5.1-3.1 5.9-6C68 35.5 68 24 68 24s0-11.5-1.5-16.3z" fill="#ff0000"/>
-                                            <path d="M45 24 27 14v20" fill="#fff"/>
-                                        </svg>
-                                    </a>
-                                </>
-                            )}
+                                ) : (
+                                    <>
+                                        <img
+                                            src={thumbUrl(v.videoId)}
+                                            alt={v.title || 'Video thumbnail'}
+                                            style={S.thumbBg}
+                                            onError={(e) => {
+                                                if (!e.target.src.includes('hqdefault'))
+                                                    e.target.src = `https://img.youtube.com/vi/${v.videoId}/hqdefault.jpg`;
+                                            }}
+                                        />
+                                        <a
+                                            href={shortsUrl(v.videoId)}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={S.playBtn}
+                                        >
+                                            <svg viewBox="0 0 68 48" width="60" height="43">
+                                                <path d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.8 0 34 0 34 0S12.2 0 7.4 1.6c-2.9.8-5.1 3.1-5.9 6C0 12.5 0 24 0 24s0 11.5 1.5 16.3c.8 2.9 3 5.2 5.9 6C12.2 48 34 48 34 48s21.8 0 26.6-1.6c2.9-.8 5.1-3.1 5.9-6C68 35.5 68 24 68 24s0-11.5-1.5-16.3z" fill="#ff0000" />
+                                                <path d="M45 24 27 14v20" fill="#fff" />
+                                            </svg>
+                                        </a>
+                                    </>
+                                )}
 
-                            {/* Gradient */}
-                            <div style={S.gradient} />
 
-                            {/* Info Card */}
-                            <div style={S.card}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
-                                    {o.avatar
-                                        ? <img src={o.avatar} alt={o.name} style={S.avatar} />
-                                        : <div style={S.avatarFallback}>{o.name?.[0]?.toUpperCase() || '?'}</div>
-                                    }
-                                    <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => navigate(`/profile/${v.uploaderType === 'labour' ? 'labour' : 'car'}/${v.uploaderId}`)}>
-                                        <p style={S.name}>{o.name || 'Worker'} <span style={{ fontSize: '10px', opacity: 0.7 }}>›</span></p>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px' }}>
-                                            <span style={S.typePill}>{v.uploaderType === 'labour' ? '👷 Worker' : '🚗 Car Owner'}</span>
-                                            {p.city && <span style={S.cityTag}>📍 {p.city}</span>}
+                                {/* Gradient */}
+                                <div style={S.gradient} />
+
+                                {/* Info Card */}
+                                <div style={S.card}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                                        {o.avatar
+                                            ? <img src={o.avatar} alt={o.name} style={S.avatar} />
+                                            : <div style={S.avatarFallback}>{o.name?.[0]?.toUpperCase() || '?'}</div>
+                                        }
+                                        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => navigate(`/profile/${v.uploaderType === 'labour' ? 'labour' : 'car'}/${v.uploaderId}`)}>
+                                            <p style={S.name}>{o.name || 'Worker'} <span style={{ fontSize: '10px', opacity: 0.7 }}>›</span></p>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px' }}>
+                                                <span style={S.typePill}>{v.uploaderType === 'labour' ? '👷 Worker' : '🚗 Car Owner'}</span>
+                                                {p.city && <span style={S.cityTag}>📍 {p.city}</span>}
+                                            </div>
                                         </div>
+                                        {p.charges && (
+                                            <div style={S.chargeBadge}>
+                                                <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>from</span>
+                                                <span style={{ fontSize: '20px', fontWeight: '900', color: '#4ADE80', lineHeight: 1 }}>₹{p.charges}</span>
+                                            </div>
+                                        )}
                                     </div>
-                                    {p.charges && (
-                                        <div style={S.chargeBadge}>
-                                            <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>from</span>
-                                            <span style={{ fontSize: '20px', fontWeight: '900', color: '#4ADE80', lineHeight: 1 }}>₹{p.charges}</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                                        <div style={S.ratingBox}>
+                                            <span style={{ color: '#FBBF24', fontSize: '15px', letterSpacing: '2px' }}>
+                                                {'★'.repeat(Math.floor(p.rating || 0))}{'☆'.repeat(5 - Math.floor(p.rating || 0))}
+                                            </span>
+                                            <span style={{ color: '#FCD34D', fontWeight: '800', fontSize: '14px' }}>{(p.rating || 0).toFixed(1)}</span>
+                                        </div>
+                                        {p.experience && <span style={S.expTag}>🕐 {p.experience} yrs exp.</span>}
+                                    </div>
+                                    {v.uploaderType === 'labour' && p.skills?.length > 0 && (
+                                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                                            {p.skills.slice(0, 4).map((s) => <span key={s} style={S.skill}>{s}</span>)}
                                         </div>
                                     )}
+                                    {v.title && <p style={S.caption}>💬 {v.title}</p>}
+                                    <button onClick={handleBook} disabled={booking} style={S.bookBtn}>
+                                        {booking ? '⏳ Booking…' : '📅 Book Now'}
+                                    </button>
+                                    {!user && (
+                                        <p style={S.loginHint}>
+                                            <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span> or <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span> to book
+                                        </p>
+                                    )}
                                 </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-                                    <div style={S.ratingBox}>
-                                        <span style={{ color: '#FBBF24', fontSize: '15px', letterSpacing: '2px' }}>
-                                            {'★'.repeat(Math.floor(p.rating || 0))}{'☆'.repeat(5 - Math.floor(p.rating || 0))}
-                                        </span>
-                                        <span style={{ color: '#FCD34D', fontWeight: '800', fontSize: '14px' }}>{(p.rating || 0).toFixed(1)}</span>
-                                    </div>
-                                    {p.experience && <span style={S.expTag}>🕐 {p.experience} yrs exp.</span>}
-                                </div>
-                                {v.uploaderType === 'labour' && p.skills?.length > 0 && (
-                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                                        {p.skills.slice(0, 4).map((s) => <span key={s} style={S.skill}>{s}</span>)}
-                                    </div>
-                                )}
-                                {v.title && <p style={S.caption}>💬 {v.title}</p>}
-                                <button onClick={handleBook} disabled={booking} style={S.bookBtn}>
-                                    {booking ? '⏳ Booking…' : '📅 Book Now'}
-                                </button>
-                                {!user && (
-                                    <p style={S.loginHint}>
-                                        <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span> or <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span> to book
-                                    </p>
-                                )}
                             </div>
-                        </div>
-                    );
-                })}
+                        );
+                    })}
+                </div>
             </div>
-        </div>
 
             {/* ── Swipe Guide Overlay ── */}
             {showGuide && (
