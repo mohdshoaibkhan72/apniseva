@@ -46,7 +46,6 @@ export default function ReelsPage() {
     const swipeRef     = useRef(null);   // transparent overlay over iframe (HTTPS mode)
     const startY       = useRef(0);
     const isDragging   = useRef(false);
-    const [slideDir, setSlideDir] = useState(null); // 'up' | 'down' | null — for slide animation
 
     /* ── Fetch videos ────────────────────────────────────────────────────── */
     useEffect(() => {
@@ -81,20 +80,12 @@ export default function ReelsPage() {
     /* ── Navigate helper (with animation) ─────────────────────────────── */
     const goNext = useCallback(() => {
         if (!videos.length) return;
-        setSlideDir('up');
-        setTimeout(() => {
-            setCurrentIdx((i) => (i + 1) % videos.length);
-            setSlideDir(null);
-        }, 200);
+        setCurrentIdx((i) => (i + 1) % videos.length);
     }, [videos]);
 
     const goPrev = useCallback(() => {
         if (!videos.length) return;
-        setSlideDir('down');
-        setTimeout(() => {
-            setCurrentIdx((i) => (i - 1 + videos.length) % videos.length);
-            setSlideDir(null);
-        }, 200);
+        setCurrentIdx((i) => (i - 1 + videos.length) % videos.length);
     }, [videos]);
 
     /* ── Touch swipe handler ──────────────────────────────────────────── */
@@ -305,172 +296,123 @@ export default function ReelsPage() {
                 </div>
             )}
 
-            {/* ── Main reel container ── */}
-            <div ref={containerRef} style={S.page}>
+            {/* ── Main Reel Track ── */}
+            <div style={S.page}>
+                <div 
+                    ref={containerRef} 
+                    style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        width: '100%',
+                        height: '100%',
+                        transition: 'transform 0.45s cubic-bezier(0.15, 0.3, 0.25, 1)',
+                        transform: `translateY(-${currentIdx * 100}%)`,
+                    }}
+                >
+                {videos.map((v, index) => {
+                    const isCurrent = index === currentIdx;
+                    const isAdjacent = Math.abs(index - currentIdx) <= 1;
+                    
+                    // Optimization: only render iframes for current and adjacent slides
+                    if (!isAdjacent && videos.length > 3) {
+                        return <div key={v.videoId} style={{ height: '100dvh', background: '#000', flexShrink: 0 }} />;
+                    }
 
-                {/* ════════════════════════════════════════════════
-                    VIDEO AREA — two modes:
-                    HTTPS → YouTube iframe (full playback on site)
-                    HTTP  → thumbnail + "Watch" link (no Error 153)
-                ════════════════════════════════════════════════ */}
-                {IS_SECURE ? (
-                    <>
-                        {/*
-                          HTTPS MODE: iframe embed plays the video directly on the website.
-                          YouTube allows embedding only on HTTPS origins.
-                        */}
-                        <iframe
-                            key={vid.videoId}
-                            src={embedUrl(vid.videoId)}
-                            title={vid.title || 'Worker reel'}
-                            style={S.iframe}
-                            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-                            allowFullScreen
-                        />
+                    const p = v.profile || {};
+                    const o = v.userId || {};
 
-                        {/*
-                          Transparent swipe-capture overlay sits above the iframe.
-                          The iframe swallows all touch events on itself; this div
-                          intercepts them before the iframe gets a chance.
-                          Covers only the TOP 50% — the bottom info panel stays clickable.
-                        */}
-                        <div ref={swipeRef} style={S.swipeZone} aria-hidden="true" />
-                    </>
-                ) : (
-                    <>
-                        {/*
-                          HTTP MODE (local dev / port-forward): iframe causes Error 153.
-                          Show full-screen thumbnail instead.
-                          Swipe still works — containerRef handles touch directly.
-                        */}
-                        <img
-                            key={vid.videoId}
-                            src={thumbUrl(vid.videoId)}
-                            alt={vid.title || 'Video thumbnail'}
-                            style={S.thumbBg}
-                            onError={(e) => {
-                                if (!e.target.src.includes('hqdefault'))
-                                    e.target.src = `https://img.youtube.com/vi/${vid.videoId}/hqdefault.jpg`;
-                            }}
-                        />
-                        {/* YouTube play button → opens Shorts in new tab on local */}
-                        <a
-                            href={shortsUrl(vid.videoId)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={S.playBtn}
-                            aria-label="Watch on YouTube"
-                        >
-                            <svg viewBox="0 0 68 48" width="60" height="43">
-                                <path d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.8 0 34 0 34 0S12.2 0 7.4 1.6c-2.9.8-5.1 3.1-5.9 6C0 12.5 0 24 0 24s0 11.5 1.5 16.3c.8 2.9 3 5.2 5.9 6C12.2 48 34 48 34 48s21.8 0 26.6-1.6c2.9-.8 5.1-3.1 5.9-6C68 35.5 68 24 68 24s0-11.5-1.5-16.3z" fill="#ff0000"/>
-                                <path d="M45 24 27 14v20" fill="#fff"/>
-                            </svg>
-                            <span style={{ color: '#fff', fontSize: '11px', fontWeight: '700', marginTop: '6px', textShadow: '0 1px 4px rgba(0,0,0,0.8)' }}>
-                                Watch on YouTube
-                            </span>
-                        </a>
-                        <div style={S.httpBadge}>🔒 Deploy to HTTPS for in-app playback</div>
-                    </>
-                )}
+                    return (
+                        <div key={v._id || v.videoId} style={S.reelSlide}>
+                            {/* VIDEO AREA */}
+                            {IS_SECURE ? (
+                                <>
+                                    <iframe
+                                        src={isCurrent ? embedUrl(v.videoId) : ''}
+                                        title={v.title || 'Worker reel'}
+                                        style={S.iframe}
+                                        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                                        allowFullScreen
+                                    />
+                                    {isCurrent && <div ref={swipeRef} style={S.swipeZone} aria-hidden="true" />}
+                                </>
+                            ) : (
+                                <>
+                                    <img
+                                        src={thumbUrl(v.videoId)}
+                                        alt={v.title || 'Video thumbnail'}
+                                        style={S.thumbBg}
+                                        onError={(e) => {
+                                            if (!e.target.src.includes('hqdefault'))
+                                                e.target.src = `https://img.youtube.com/vi/${v.videoId}/hqdefault.jpg`;
+                                        }}
+                                    />
+                                    <a
+                                        href={shortsUrl(v.videoId)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={S.playBtn}
+                                    >
+                                        <svg viewBox="0 0 68 48" width="60" height="43">
+                                            <path d="M66.5 7.7c-.8-2.9-3-5.2-5.9-6C55.8 0 34 0 34 0S12.2 0 7.4 1.6c-2.9.8-5.1 3.1-5.9 6C0 12.5 0 24 0 24s0 11.5 1.5 16.3c.8 2.9 3 5.2 5.9 6C12.2 48 34 48 34 48s21.8 0 26.6-1.6c2.9-.8 5.1-3.1 5.9-6C68 35.5 68 24 68 24s0-11.5-1.5-16.3z" fill="#ff0000"/>
+                                            <path d="M45 24 27 14v20" fill="#fff"/>
+                                        </svg>
+                                    </a>
+                                </>
+                            )}
 
-                {/* ── Gradient over video ── */}
-                <div style={S.gradient} />
+                            {/* Gradient */}
+                            <div style={S.gradient} />
 
-                {/* ════════════════════════════════════════
-                    WORKER DETAILS CARD
-                    Glass-morphism card floating above the
-                    video — easy to scan, clearly grouped.
-                ════════════════════════════════════════ */}
-                <div style={S.card}>
-
-                    {/* ── Row 1: Avatar + Name + Type + City ── */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
-
-                        {/* Avatar */}
-                        {owner.avatar
-                            ? <img src={owner.avatar} alt={owner.name} style={S.avatar} />
-                            : <div style={S.avatarFallback}>{owner.name?.[0]?.toUpperCase() || '?'}</div>
-                        }
-
-                        {/* Name + meta */}
-                        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => navigate(`/profile/${vid.uploaderType === 'labour' ? 'labour' : 'car'}/${vid.uploaderId}`)}>
-                            <p style={S.name}>{owner.name || 'Worker'} <span style={{ fontSize: '10px', verticalAlign: 'middle', opacity: 0.7 }}>›</span></p>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px' }}>
-                                {/* Type pill */}
-                                <span style={S.typePill}>
-                                    {vid.uploaderType === 'labour' ? '👷 Worker' : '🚗 Car Owner'}
-                                </span>
-                                {/* City */}
-                                {profile.city && (
-                                    <span style={S.cityTag}>📍 {profile.city}</span>
+                            {/* Info Card */}
+                            <div style={S.card}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                                    {o.avatar
+                                        ? <img src={o.avatar} alt={o.name} style={S.avatar} />
+                                        : <div style={S.avatarFallback}>{o.name?.[0]?.toUpperCase() || '?'}</div>
+                                    }
+                                    <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => navigate(`/profile/${v.uploaderType === 'labour' ? 'labour' : 'car'}/${v.uploaderId}`)}>
+                                        <p style={S.name}>{o.name || 'Worker'} <span style={{ fontSize: '10px', opacity: 0.7 }}>›</span></p>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px' }}>
+                                            <span style={S.typePill}>{v.uploaderType === 'labour' ? '👷 Worker' : '🚗 Car Owner'}</span>
+                                            {p.city && <span style={S.cityTag}>📍 {p.city}</span>}
+                                        </div>
+                                    </div>
+                                    {p.charges && (
+                                        <div style={S.chargeBadge}>
+                                            <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>from</span>
+                                            <span style={{ fontSize: '20px', fontWeight: '900', color: '#4ADE80', lineHeight: 1 }}>₹{p.charges}</span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                                    <div style={S.ratingBox}>
+                                        <span style={{ color: '#FBBF24', fontSize: '15px', letterSpacing: '2px' }}>
+                                            {'★'.repeat(Math.floor(p.rating || 0))}{'☆'.repeat(5 - Math.floor(p.rating || 0))}
+                                        </span>
+                                        <span style={{ color: '#FCD34D', fontWeight: '800', fontSize: '14px' }}>{(p.rating || 0).toFixed(1)}</span>
+                                    </div>
+                                    {p.experience && <span style={S.expTag}>🕐 {p.experience} yrs exp.</span>}
+                                </div>
+                                {v.uploaderType === 'labour' && p.skills?.length > 0 && (
+                                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                                        {p.skills.slice(0, 4).map((s) => <span key={s} style={S.skill}>{s}</span>)}
+                                    </div>
+                                )}
+                                {v.title && <p style={S.caption}>💬 {v.title}</p>}
+                                <button onClick={handleBook} disabled={booking} style={S.bookBtn}>
+                                    {booking ? '⏳ Booking…' : '📅 Book Now'}
+                                </button>
+                                {!user && (
+                                    <p style={S.loginHint}>
+                                        <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span> or <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span> to book
+                                    </p>
                                 )}
                             </div>
                         </div>
-
-                        {/* Charges badge top-right */}
-                        {profile.charges && (
-                            <div style={S.chargeBadge}>
-                                <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.65)', fontWeight: '600' }}>from</span>
-                                <span style={{ fontSize: '20px', fontWeight: '900', color: '#4ADE80', lineHeight: 1, textShadow: '0 2px 8px rgba(0,0,0,0.5)' }}>
-                                    ₹{profile.charges}
-                                </span>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* ── Row 2: Rating + experience ── */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-                        <div style={S.ratingBox}>
-                            <span style={{ color: '#FBBF24', fontSize: '15px', letterSpacing: '2px' }}>
-                                {'★'.repeat(Math.floor(profile.rating || 0))}{'☆'.repeat(5 - Math.floor(profile.rating || 0))}
-                            </span>
-                            <span style={{ color: '#FCD34D', fontWeight: '800', fontSize: '14px' }}>
-                                {(profile.rating || 0).toFixed(1)}
-                            </span>
-                            <span style={{ color: 'rgba(255,255,255,0.55)', fontSize: '12px' }}>/5</span>
-                        </div>
-                        {profile.experience && (
-                            <span style={S.expTag}>🕐 {profile.experience} yrs exp.</span>
-                        )}
-                    </div>
-
-                    {/* ── Row 3: Skills ── */}
-                    {vid.uploaderType === 'labour' && profile.skills?.length > 0 && (
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                            {profile.skills.slice(0, 4).map((s) => (
-                                <span key={s} style={S.skill}>{s}</span>
-                            ))}
-                        </div>
-                    )}
-
-                    {/* ── Caption ── */}
-                    {vid.title && (
-                        <p style={S.caption}>💬 {vid.title}</p>
-                    )}
-
-                    {/* ── Book Now button ── */}
-                    <button
-                        id="reel-book-now-btn"
-                        onClick={handleBook}
-                        disabled={booking}
-                        style={S.bookBtn}
-                    >
-                        {booking ? '⏳ Booking…' : '📅 Book Now'}
-                    </button>
-
-                    {/* Login hint for guests */}
-                    {!user && (
-                        <p style={S.loginHint}>
-                            <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/login')}>Login</span>
-                            {' '}or{' '}
-                            <span style={{ color: '#FF8533', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => navigate('/register')}>Register</span>
-                            {' '}to book
-                        </p>
-                    )}
-                </div>
-
-
+                    );
+                })}
             </div>
+        </div>
 
             {/* ── Swipe Guide Overlay ── */}
             {showGuide && (
@@ -496,7 +438,14 @@ const S = {
         height: '100dvh',
         background: '#000',
         overflow: 'hidden',
-        zIndex: 500,            // covers bottom nav (z~50) and everything else
+        zIndex: 500,
+    },
+    reelSlide: {
+        position: 'relative',
+        width: '100%',
+        height: '100dvh',
+        flexShrink: 0,
+        overflow: 'hidden',
     },
     iframe: {
         position: 'absolute', top: 0, left: 0,
