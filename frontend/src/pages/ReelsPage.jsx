@@ -24,7 +24,7 @@ const IS_SECURE =
 
 /* ── YouTube helpers ── */
 const embedUrl = (id) =>
-    `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&controls=1&modestbranding=1&rel=0&playsinline=1`;
+    `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&controls=1&modestbranding=1&rel=0&playsinline=1&mute=1`;
 const thumbUrl  = (id) => `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
 const shortsUrl = (id) => `https://youtube.com/shorts/${id}`;
 
@@ -39,6 +39,7 @@ export default function ReelsPage() {
     const [showSuccess, setShowSuccess] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);  // confirmation sheet
     const [error, setError]             = useState('');
+    const [showGuide, setShowGuide]     = useState(false);  // Swipe up guide
 
     /* Refs for swipe/drag detection */
     const containerRef = useRef(null);   // outer page div  (thumbnail mode)
@@ -52,7 +53,23 @@ export default function ReelsPage() {
         (async () => {
             try {
                 const { data } = await api.get('/videos?limit=50');
-                setVideos(data.data || []);
+                const vids = data.data || [];
+                setVideos(vids);
+
+                // If we came from a specific video (e.g. from profile)
+                const stateVidId = window.history.state?.usr?.videoId;
+                if (stateVidId) {
+                    const idx = vids.findIndex(v => v.videoId === stateVidId);
+                    if (idx !== -1) setCurrentIdx(idx);
+                }
+
+                // Show guide if first time
+                const hasSeenGuide = localStorage.getItem('reels_guide_seen');
+                if (!hasSeenGuide) {
+                    setShowGuide(true);
+                    setTimeout(() => setShowGuide(false), 4000);
+                    localStorage.setItem('reels_guide_seen', 'true');
+                }
             } catch {
                 setError('Failed to load videos. Please try again.');
             } finally {
@@ -376,8 +393,8 @@ export default function ReelsPage() {
                         }
 
                         {/* Name + meta */}
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                            <p style={S.name}>{owner.name || 'Worker'}</p>
+                        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => navigate(`/profile/${vid.uploaderType === 'labour' ? 'labour' : 'car'}/${vid.uploaderId}`)}>
+                            <p style={S.name}>{owner.name || 'Worker'} <span style={{ fontSize: '10px', verticalAlign: 'middle', opacity: 0.7 }}>›</span></p>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px' }}>
                                 {/* Type pill */}
                                 <span style={S.typePill}>
@@ -454,6 +471,16 @@ export default function ReelsPage() {
 
 
             </div>
+
+            {/* ── Swipe Guide Overlay ── */}
+            {showGuide && (
+                <div style={S.guideOverlay} onClick={() => setShowGuide(false)}>
+                    <div style={S.guideContent}>
+                        <div style={S.handIcon}>☝️</div>
+                        <p style={S.guideText}>Swipe up for more workers</p>
+                    </div>
+                </div>
+            )}
         </>
     );
 }
@@ -575,13 +602,14 @@ const S = {
         color: 'rgba(255,255,255,0.7)', fontSize: '12px', fontWeight: '600',
     },
     skill: {
-        background: 'rgba(255,255,255,0.15)',
-        border: '1px solid rgba(255,255,255,0.3)',
+        background: 'linear-gradient(135deg, rgba(79,70,229,0.3) 0%, rgba(124,58,237,0.3) 100%)',
+        border: '1px solid rgba(255,255,255,0.4)',
         color: '#FFFFFF',
-        padding: '4px 11px', borderRadius: '20px',
-        fontSize: '11px', fontWeight: '700',
-        backdropFilter: 'blur(4px)',
+        padding: '5px 12px', borderRadius: '12px',
+        fontSize: '11px', fontWeight: '800',
+        backdropFilter: 'blur(10px)',
         textShadow: '0 1px 3px rgba(0,0,0,0.5)',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
     },
     caption: {
         color: 'rgba(255,255,255,0.88)',
@@ -643,4 +671,19 @@ const S = {
         padding: '16px',
         marginBottom: '4px',
     },
+    guideOverlay: {
+        position: 'fixed', inset: 0, zIndex: 600,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(0,0,0,0.4)', pointerEvents: 'none',
+        animation: 'fadeInOut 4s forwards',
+    },
+    guideContent: { textAlign: 'center' },
+    handIcon: {
+        fontSize: '64px', animation: 'swipeUp 2s infinite',
+        filter: 'drop-shadow(0 0 20px rgba(255,255,255,0.5))'
+    },
+    guideText: {
+        color: 'white', fontSize: '18px', fontWeight: '800',
+        marginTop: '20px', textShadow: '0 2px 10px rgba(0,0,0,0.8)'
+    }
 };

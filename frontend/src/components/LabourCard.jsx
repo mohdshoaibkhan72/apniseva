@@ -1,12 +1,20 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import ServiceProviderDrawer from './ServiceProviderDrawer';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function LabourCard({ labour, userId, searchedCity }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const user = labour.userId;
   const rating = labour.rating || 0;
+
+  const goToProfile = (e) => {
+    e.stopPropagation();
+    navigate(`/profile/labour/${labour._id}`);
+  };
+
   // If a city was searched and worker serves it via serviceCities (not primary city), show that
   const primaryCity = user?.city || labour.city;
   const servesSearched = searchedCity && labour.serviceCities?.includes(searchedCity) && primaryCity !== searchedCity;
@@ -25,16 +33,17 @@ export default function LabourCard({ labour, userId, searchedCity }) {
         <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
           {/* Avatar */}
           {labour.profileImage ? (
-            <img src={labour.profileImage} alt={user?.name} style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+            <img src={labour.profileImage} alt={user?.name} onClick={goToProfile}
+              style={{ width: '52px', height: '52px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '2px solid #EEF2FF' }} />
           ) : (
-            <div style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'linear-gradient(135deg, #1E3A8A, #2563EB)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: 'white', fontWeight: '700' }}>
+            <div onClick={goToProfile} style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'linear-gradient(135deg, #1E3A8A, #2563EB)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '20px', flexShrink: 0, color: 'white', fontWeight: '700' }}>
               {user?.name?.[0]?.toUpperCase() || '🔧'}
             </div>
           )}
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>{user?.name}</div>
+              <div onClick={goToProfile}>
+                <div style={{ fontSize: '16px', fontWeight: '700', color: '#0F172A' }}>{user?.name} <span style={{ fontSize: '10px', verticalAlign: 'middle', opacity: 0.5 }}>›</span></div>
                 <div style={{ fontSize: '12px', color: '#64748B', display: 'flex', alignItems: 'center', gap: '5px' }}>
                   🏙️ {displayCity}
                   {servesSearched && (

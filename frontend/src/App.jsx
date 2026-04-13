@@ -30,6 +30,7 @@ const BookingSuccessPage = lazy(() => import("./pages/BookingSuccessPage"));
 const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const ReelsPage = lazy(() => import("./pages/ReelsPage"));
+const WorkerProfile = lazy(() => import("./pages/WorkerProfile"));
 
 const PageLoader = () => (
   <div
@@ -213,6 +214,7 @@ const AppRoutes = () => {
       <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
       <Route path="/about" element={<AboutPage />} />
       <Route path="/reels" element={<ReelsPage />} />
+      <Route path="/profile/:type/:id" element={<WorkerProfile />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

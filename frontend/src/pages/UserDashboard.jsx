@@ -661,8 +661,82 @@ export default function UserDashboard() {
       </div>
 
       {/* Services Tab */}
-      {activeTab === 'services' && (
+      {activeTab === "services" && (
         <div>
+          {/* Recent Videos Banner / Entry */}
+          <div
+            onClick={() => navigate("/reels")}
+            style={{
+              margin: "16px",
+              padding: "20px",
+              background: "linear-gradient(135deg, #1E3A8A, #2563EB)",
+              borderRadius: "20px",
+              color: "white",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              cursor: "pointer",
+              boxShadow: "0 10px 25px rgba(30, 58, 138, 0.3)",
+              position: "relative",
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                right: "-20px",
+                top: "-10px",
+                fontSize: "100px",
+                opacity: 0.1,
+                transform: "rotate(15deg)",
+              }}
+            >
+              🎬
+            </div>
+            <div style={{ position: "relative", zIndex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ fontSize: "20px" }}>🎬</span>
+                <span
+                  style={{
+                    fontSize: "16px",
+                    fontWeight: "800",
+                    letterSpacing: "0.5px",
+                  }}
+                >
+                  Watch Worker Reels
+                </span>
+                <span
+                  style={{
+                    background: "#F97316",
+                    fontSize: "10px",
+                    padding: "2px 8px",
+                    borderRadius: "10px",
+                    fontWeight: "900",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  New
+                </span>
+              </div>
+              <p style={{ margin: "4px 0 0", fontSize: "12px", opacity: 0.85 }}>
+                See how our professionals work before you book.
+              </p>
+            </div>
+            <div
+              style={{
+                width: "36px",
+                height: "36px",
+                background: "rgba(255,255,255,0.2)",
+                borderRadius: "50%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "18px",
+              }}
+            >
+              ›
+            </div>
+          </div>
           <div style={{ padding: '12px 16px 0', background: 'white', borderBottom: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: '10px' }}>
               {[

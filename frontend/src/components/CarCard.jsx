@@ -1,11 +1,18 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import CarOwnerDrawer from './CarOwnerDrawer';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function CarCard({ car, userId }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const owner = car.ownerId?.userId;
+
+  const goToProfile = (e) => {
+    e.stopPropagation();
+    navigate(`/profile/car/${car._id}`);
+  };
 
   return (
     <>
@@ -19,8 +26,8 @@ export default function CarCard({ car, userId }) {
       >
         {/* Car Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
-          <div>
-            <div style={{ fontSize: '17px', fontWeight: '700', color: '#0F172A' }}>🚗 {car.carName}</div>
+          <div onClick={goToProfile} style={{ cursor: 'pointer' }}>
+            <div style={{ fontSize: '17px', fontWeight: '700', color: '#0F172A' }}>🚗 {car.carName} <span style={{ fontSize: '10px', verticalAlign: 'middle', opacity: 0.5 }}>›</span></div>
             <div style={{ fontSize: '13px', color: '#64748B' }}>
               {car.modelYear} • {owner?.name || t('ownerDetails')} • 🏙️ {car.city || owner?.city}
             </div>
