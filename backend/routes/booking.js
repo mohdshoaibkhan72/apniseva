@@ -137,7 +137,7 @@ router.get('/provider', protect, async (req, res) => {
 router.patch('/:id/status', protect, async (req, res) => {
     try {
         const { status } = req.body;
-        if (!['confirmed', 'completed', 'cancelled'].includes(status)) {
+        if (!['confirmed', 'in_progress', 'completed', 'cancelled'].includes(status)) {
             return res.status(400).json({ message: 'Invalid status' });
         }
 
@@ -167,6 +167,7 @@ router.patch('/:id/status', protect, async (req, res) => {
         // Notify the customer about the status change (fire-and-forget)
         const statusMessages = {
             confirmed: { title: '✅ Booking Confirmed!', body: 'Your booking request has been confirmed by the provider.' },
+            in_progress: { title: '🔧 Work Started!', body: 'Your service provider has started working on your request.' },
             completed: { title: '🎉 Service Completed!', body: 'Your booking has been marked as completed. Please leave a review!' },
             cancelled: { title: '❌ Booking Cancelled', body: 'Your booking has been cancelled by the provider.' },
         };

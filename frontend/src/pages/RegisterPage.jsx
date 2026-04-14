@@ -47,10 +47,16 @@ export default function RegisterPage() {
   ];
 
   const toggleSkill = (skill) => {
-    setForm(prev => ({
-      ...prev,
-      skills: prev.skills.includes(skill) ? prev.skills.filter(s => s !== skill) : [...prev.skills, skill],
-    }));
+    setForm(prev => {
+      if (prev.skills.includes(skill)) {
+        return { ...prev, skills: prev.skills.filter(s => s !== skill) };
+      }
+      if (prev.skills.length >= 3) {
+        toast.error('Maximum 3 skills allowed. Deselect one to choose another.');
+        return prev;
+      }
+      return { ...prev, skills: [...prev.skills, skill] };
+    });
   };
 
   const toggleServiceCity = (cityEn) => {
@@ -98,6 +104,13 @@ export default function RegisterPage() {
       setError(t('errorSelectSkill'));
       return;
     }
+    if (selectedRole === 'labour') {
+      const totalSkills = form.skills.length + (customSkill.trim() ? 1 : 0);
+      if (totalSkills > 3) {
+        setError('Workers can select a maximum of 3 skills/services.');
+        return;
+      }
+    }
 
     setLoading(true);
     const finalSkills = customSkill.trim()
@@ -109,8 +122,8 @@ export default function RegisterPage() {
       if ((selectedRole === 'labour' || selectedRole === 'carowner') && serviceCities.length > 0) {
         payload.serviceCities = serviceCities;
       }
-      
-      if (selectedRole === 'labour') {
+
+      if (selectedRole === 'labour' || selectedRole === 'carowner') {
         payload.latitude = selectedLocation.lat;
         payload.longitude = selectedLocation.lng;
         payload.workRadius = workRadius;
@@ -118,7 +131,7 @@ export default function RegisterPage() {
 
       const { data } = await api.post('/auth/register', payload);
       login(data);
-      toast.success(`KroEasy पर स्वागत है, ${data.name}! 🎉`);
+      toast.success(`Antigravity par swagat hai, ${data.name}! 🎉`);
       const paths = { user: '/dashboard', labour: '/labour-dashboard', carowner: '/carowner-dashboard' };
       navigate(paths[data.role] || '/');
     } catch (err) {
@@ -133,7 +146,7 @@ export default function RegisterPage() {
       {/* Header — light theme */}
       <div className="app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Link to="/" style={{ textDecoration: 'none' }}>
-          <div style={{ fontSize: '20px', fontWeight: '900', color: '#0F172A', letterSpacing: '-0.5px' }}>⚡ KroEasy</div>
+          <div style={{ fontSize: '20px', fontWeight: '900', color: '#0F172A', letterSpacing: '-0.5px' }}>🚀 Antigravity</div>
           <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: '500' }}>{t('registerTitle')}</div>
         </Link>
         <Link to="/login" style={{ textDecoration: 'none', padding: '7px 14px', background: '#EEF2FF', border: '1.5px solid #C7D2FE', color: '#4338CA', borderRadius: '10px', fontSize: '12px', fontWeight: '700' }}>
@@ -199,7 +212,15 @@ export default function RegisterPage() {
               id="reg-city"
               className="input-field"
               value={form.city}
-              onChange={e => { setForm({ ...form, city: e.target.value }); setError(''); }}
+              onChange={e => {
+                const val = e.target.value;
+                setForm({ ...form, city: val });
+                const locMatch = locations.find(l => l.city === val);
+                if (locMatch && locMatch.location && locMatch.location.coordinates) {
+                  setSelectedLocation({ lat: locMatch.location.coordinates[1], lng: locMatch.location.coordinates[0] });
+                }
+                setError('');
+              }}
               style={{ appearance: 'auto' }}
             >
               <option value="">{t('selectCity')}</option>
@@ -241,12 +262,14 @@ export default function RegisterPage() {
                   return (
                     <button key={c._id} type="button"
                       onClick={() => toggleServiceCity(c.city)}
-                      style={{ padding: '7px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '700',
+                      style={{
+                        padding: '7px 14px', borderRadius: '20px', fontSize: '13px', fontWeight: '700',
                         border: `2px solid ${sel ? accent : light}`,
                         background: sel ? accent : 'white',
                         color: sel ? 'white' : accent,
                         cursor: 'pointer', transition: 'all 0.15s',
-                        boxShadow: sel ? `0 2px 8px ${accent}40` : 'none' }}>
+                        boxShadow: sel ? `0 2px 8px ${accent}40` : 'none'
+                      }}>
                       {label} {sel ? '✓' : '+'}
                     </button>
                   );
@@ -260,8 +283,8 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {/* Location Setup for Workers */}
-          {selectedRole === 'labour' && (
+          {/* Location Setup for Providers */}
+          {(selectedRole === 'labour' || selectedRole === 'carowner') && (
             <div style={{ background: '#F8FAFC', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
                 <span style={{ fontSize: '20px' }}>📍</span>
@@ -289,9 +312,9 @@ export default function RegisterPage() {
                 </button>
               </div>
 
-              <MapPicker 
-                center={selectedLocation} 
-                onLocationSelect={setSelectedLocation} 
+              <MapPicker
+                center={selectedLocation}
+                onLocationSelect={setSelectedLocation}
                 radius={workRadius}
                 showRadius={true}
               />
@@ -318,26 +341,53 @@ export default function RegisterPage() {
           {selectedRole === 'labour' && (
             <>
               <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#374151', marginBottom: '8px' }}>{t('skillsLabel')}</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <label style={{ fontSize: '13px', fontWeight: '600', color: '#374151' }}>{t('skillsLabel')}</label>
+                  <span style={{
+                    fontSize: '11px', fontWeight: '700',
+                    color: form.skills.length >= 3 ? '#DC2626' : '#6366F1',
+                    background: form.skills.length >= 3 ? '#FEF2F2' : '#EEF2FF',
+                    padding: '2px 8px', borderRadius: '999px',
+                  }}>
+                    {form.skills.length}/3 {form.skills.length >= 3 ? '🔒 Max reached' : 'selected'}
+                  </span>
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {skillOptions.map(skill => (
-                    <button
-                      key={skill}
-                      type="button"
-                      onClick={() => toggleSkill(skill)}
-                      style={{
-                        padding: '6px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: '500',
-                        border: `1.5px solid ${form.skills.includes(skill) ? '#1E3A8A' : '#E2E8F0'}`,
-                        background: form.skills.includes(skill) ? '#1E3A8A' : 'white',
-                        color: form.skills.includes(skill) ? 'white' : '#374151',
-                        cursor: 'pointer', transition: 'all 0.15s',
-                      }}
-                    >{skill}</button>
-                  ))}
-                  {/* Other — custom skill pill */}
+                  {skillOptions.map(skill => {
+                    const primaryCityLoc = locations.find(l => l.city === form.city);
+                    const cityEnabledSkills = primaryCityLoc?.enabledServices || [];
+                    if (cityEnabledSkills.length > 0 && !cityEnabledSkills.includes(skill)) return null;
+
+                    const isSelected = form.skills.includes(skill);
+                    const isDisabled = !isSelected && form.skills.length >= 3;
+                    return (
+                      <button
+                        key={skill}
+                        type="button"
+                        onClick={() => toggleSkill(skill)}
+                        disabled={isDisabled}
+                        style={{
+                          padding: '6px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: '500',
+                          border: `1.5px solid ${isSelected ? '#1E3A8A' : isDisabled ? '#E2E8F0' : '#E2E8F0'}`,
+                          background: isSelected ? '#1E3A8A' : isDisabled ? '#F8FAFC' : 'white',
+                          color: isSelected ? 'white' : isDisabled ? '#CBD5E1' : '#374151',
+                          cursor: isDisabled ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.15s',
+                          opacity: isDisabled ? 0.5 : 1,
+                        }}
+                      >{skill}</button>
+                    );
+                  })}
+                  {/* Other — custom skill pill (only if < 3 skills) */}
                   <button
                     type="button"
-                    onClick={() => setShowCustomInput(v => !v)}
+                    onClick={() => {
+                      if (form.skills.length >= 3 && !showCustomInput) {
+                        toast.error('Maximum 3 skills allowed.');
+                        return;
+                      }
+                      setShowCustomInput(v => !v);
+                    }}
                     style={{
                       padding: '6px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: '500',
                       border: `1.5px solid ${showCustomInput ? '#F97316' : '#E2E8F0'}`,

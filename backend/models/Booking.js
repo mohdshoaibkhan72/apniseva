@@ -5,7 +5,7 @@ const bookingSchema = new mongoose.Schema({
     providerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
     providerType: { type: String, enum: ['labour', 'car'], required: true },
     carId: { type: mongoose.Schema.Types.ObjectId, ref: 'Car' },
-    status: { type: String, enum: ['pending', 'confirmed', 'completed', 'cancelled'], default: 'pending', index: true },
+    status: { type: String, enum: ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'], default: 'pending', index: true },
     bookingType: { type: String, enum: ['direct', 'broadcast'], default: 'direct' },
     location: {
         type: { type: String, enum: ['Point'], default: 'Point' },

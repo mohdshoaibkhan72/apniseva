@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { GoogleMap, useJsApiLoader, Marker, Circle } from '@react-google-maps/api';
+import { GoogleMap, useJsApiLoader, Marker, Circle, Autocomplete } from '@react-google-maps/api';
 
 const containerStyle = {
   width: '100%',
@@ -22,10 +22,28 @@ const MapPicker = ({
   });
 
   const [markerPos, setMarkerPos] = useState(center);
+  const [mapCenter, setMapCenter] = useState(center);
+  const [autocomplete, setAutocomplete] = useState(null);
 
   useEffect(() => {
     setMarkerPos(center);
+    setMapCenter(center);
   }, [center]);
+
+  const onPlaceChanged = () => {
+    if (autocomplete !== null) {
+      const place = autocomplete.getPlace();
+      if (place.geometry) {
+        const newPos = {
+          lat: place.geometry.location.lat(),
+          lng: place.geometry.location.lng()
+        };
+        setMarkerPos(newPos);
+        setMapCenter(newPos);
+        if (onLocationSelect) onLocationSelect(newPos);
+      }
+    }
+  };
 
   const onMapClick = useCallback((e) => {
     const newPos = {
@@ -46,10 +64,22 @@ const MapPicker = ({
   };
 
   return isLoaded ? (
-    <div className="map-picker-container">
+    <div className="map-picker-container" style={{ position: 'relative' }}>
+      <div style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 10, width: '90%', maxWidth: '400px' }}>
+        <Autocomplete onLoad={setAutocomplete} onPlaceChanged={onPlaceChanged}>
+          <input 
+            type="text" 
+            placeholder="🔍 Search address or landmark..." 
+            style={{ width: '100%', padding: '10px 16px', borderRadius: '24px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', fontSize: '13px', outline: 'none', fontFamily: 'inherit', fontWeight: '500' }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault(); // Prevent form submission if MapPicker is in a form
+            }}
+          />
+        </Autocomplete>
+      </div>
       <GoogleMap
         mapContainerStyle={containerStyle}
-        center={center}
+        center={mapCenter}
         zoom={13}
         onClick={onMapClick}
         options={{
