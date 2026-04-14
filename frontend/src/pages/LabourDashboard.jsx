@@ -9,8 +9,17 @@ import toast from "react-hot-toast";
 const STATUS_COLORS = {
   pending: "#F97316",
   confirmed: "#3B82F6",
+  in_progress: "#8B5CF6",
   completed: "#16A34A",
   cancelled: "#EF4444",
+};
+
+const STATUS_LABELS = {
+  pending: "Pending",
+  confirmed: "Accepted",
+  in_progress: "In Progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
 };
 
 export default function LabourDashboard() {
@@ -50,6 +59,7 @@ export default function LabourDashboard() {
   const [savingCities, setSavingCities] = useState(false);
   const [locations, setLocations] = useState([]);
   const [availableAreas, setAvailableAreas] = useState([]);
+  const [subscription, setSubscription] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -99,6 +109,8 @@ export default function LabourDashboard() {
     fetchProfile();
     fetchBookings();
     fetchViewStats();
+    // Fetch subscription status for the subscription banner
+    api.get('/subscription/status').then(({ data }) => setSubscription(data)).catch(() => {});
   }, []);
 
   const fetchViewStats = async () => {
@@ -305,12 +317,16 @@ export default function LabourDashboard() {
   };
 
   const toggleSkill = (skill) => {
-    setEditForm((prev) => ({
-      ...prev,
-      skills: prev.skills?.includes(skill)
-        ? prev.skills.filter((s) => s !== skill)
-        : [...(prev.skills || []), skill],
-    }));
+    setEditForm((prev) => {
+      if (prev.skills?.includes(skill)) {
+        return { ...prev, skills: prev.skills.filter((s) => s !== skill) };
+      }
+      if ((prev.skills?.length || 0) >= 3) {
+        toast.error('Maximum 3 skills allowed. Deselect one first.');
+        return prev;
+      }
+      return { ...prev, skills: [...(prev.skills || []), skill] };
+    });
   };
 
   const handleImageUpload = async (e) => {
@@ -340,12 +356,16 @@ export default function LabourDashboard() {
   const updateBookingStatus = async (bookingId, status) => {
     try {
       await api.patch(`/booking/${bookingId}/status`, { status });
-      toast.success(
-        `बुकिंग ${status === "confirmed" ? "स्वीकृत" : status === "completed" ? "पूर्ण" : "रद्द"} ✅`,
-      );
+      const labels = {
+        confirmed: 'स्वीकृत',
+        in_progress: 'शुरू (In Progress)',
+        completed: 'पूर्ण',
+        cancelled: 'रद्द',
+      };
+      toast.success(`बुकिंग ${labels[status] || status} ✅`);
       fetchBookings();
     } catch (err) {
-      toast.error(err.response?.data?.message || "स्टेटस अपडेट विफल");
+      toast.error(err.response?.data?.message || 'स्टेटस अपडेट विफल');
     }
   };
 
@@ -498,6 +518,54 @@ export default function LabourDashboard() {
             }}
           >
             🔄 Refresh
+          </button>
+        </div>
+      )}
+
+      {/* Subscription Banner — shown when trial is expiring or expired */}
+      {subscription && (subscription.status === 'expired' || subscription.status === 'cancelled' || (subscription.status === 'trial' && subscription.daysLeft <= 15)) && (
+        <div style={{
+          margin: '12px 16px 0',
+          padding: '14px 16px',
+          background: subscription.status === 'expired' || subscription.status === 'cancelled'
+            ? 'linear-gradient(135deg, #FEF2F2, #FFE4E6)'
+            : 'linear-gradient(135deg, #FFFBEB, #FEF3C7)',
+          border: `1.5px solid ${
+            subscription.status === 'expired' || subscription.status === 'cancelled' ? '#FECACA' : '#FDE68A'
+          }`,
+          borderRadius: '14px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+        }}>
+          <span style={{ fontSize: '24px' }}>
+            {subscription.status === 'expired' || subscription.status === 'cancelled' ? '⚠️' : '⏳'}
+          </span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: '14px', fontWeight: '800', color: subscription.status === 'expired' || subscription.status === 'cancelled' ? '#DC2626' : '#D97706' }}>
+              {subscription.status === 'expired' || subscription.status === 'cancelled'
+                ? 'Subscription Expired!'
+                : `Trial ends in ${subscription.daysLeft} days!`
+              }
+            </div>
+            <div style={{ fontSize: '12px', color: '#92400E', marginTop: '2px' }}>
+              {subscription.status === 'expired' || subscription.status === 'cancelled'
+                ? 'You are no longer receiving new job requests. Subscribe to continue.'
+                : 'Subscribe before trial ends to never miss a job. ₹499/month, 0% commission!'
+              }
+            </div>
+          </div>
+          <button
+            onClick={() => navigate('/subscription')}
+            style={{
+              background: subscription.status === 'expired' || subscription.status === 'cancelled' ? '#DC2626' : '#D97706',
+              border: 'none', color: 'white',
+              padding: '8px 14px', borderRadius: '10px',
+              cursor: 'pointer', fontSize: '12px', fontWeight: '800',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Subscribe ₹499
           </button>
         </div>
       )}
@@ -842,7 +910,7 @@ export default function LabourDashboard() {
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#374151", marginBottom: "5px" }}>{t("city")} ({lang === "hi" ? "मुख्य शहर" : "Primary City"})</label>
                       <select className="input-field" value={editNameForm.city} onChange={(e) => setEditNameForm((f) => ({ ...f, city: e.target.value }))} style={{ padding: "10px 12px", fontSize: "14px" }}>
                         <option value="">{t("selectCity")}</option>
-                        {locations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city}</option>))}
+                        {locations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.nameHi || c.city) : c.city}</option>))}
                       </select>
                     </div>
                     <div style={{ display: "flex", gap: "8px" }}>
@@ -900,7 +968,7 @@ export default function LabourDashboard() {
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
                       {locations.map((c) => {
                         const selected = serviceCities.includes(c.city);
-                        const label = lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city;
+                        const label = lang === "hi" ? (c.nameHi || c.city) : c.city;
                         return (
                           <button key={c._id} type="button"
                             onClick={() => toggleCity(c.city)}
@@ -1029,10 +1097,34 @@ export default function LabourDashboard() {
                 )}
               </div>
 
-              {/* 6. Logout — bottom */}
-              <button onClick={() => { logout(); navigate("/"); }} className="btn-danger"
-                style={{ width: "100%", padding: "14px", fontSize: "15px", justifyContent: "center", marginTop: "8px" }}>
-                🚪 {t("logout")}
+              {/* 6. Subscription */}
+              <div className="card" style={{ padding: '16px', marginBottom: '12px', background: 'linear-gradient(135deg, #FAF5FF, #EDE9FE)', border: '1.5px solid #DDD6FE' }}>
+                <button
+                  onClick={() => navigate('/subscription')}
+                  style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '20px' }}>💎</span>
+                    <div style={{ textAlign: 'left' }}>
+                      <span style={{ fontSize: '14px', fontWeight: '700', color: '#5B21B6' }}>Subscription</span>
+                      {subscription && (
+                        <div style={{ fontSize: '11px', color: '#7C3AED', marginTop: '2px' }}>
+                          {subscription.status === 'trial' ? `Free Trial · ${subscription.daysLeft} days left` :
+                           subscription.status === 'active' ? `Active · ${subscription.daysLeft} days left` :
+                           subscription.status === 'expired' ? '⚠️ Expired — Renew now' : subscription.status
+                          }
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '18px', color: '#7C3AED' }}>›</span>
+                </button>
+              </div>
+
+              {/* 7. Logout — bottom */}
+              <button onClick={() => { logout(); navigate('/'); }} className="btn-danger"
+                style={{ width: '100%', padding: '14px', fontSize: '15px', justifyContent: 'center', marginTop: '8px' }}>
+                🚪 {t('logout')}
               </button>
             </>
 
@@ -1055,42 +1147,45 @@ export default function LabourDashboard() {
                 }}
               >
                 <div>
-                  <label
-                    style={{
-                      fontSize: "13px",
-                      fontWeight: "600",
-                      display: "block",
-                      marginBottom: "5px",
-                    }}
-                  >
-                    {t("skillsField")}
-                  </label>
-                  <div
-                    style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}
-                  >
-                    {skillOptions.map((skill) => (
-                      <button
-                        key={skill}
-                        type="button"
-                        onClick={() => toggleSkill(skill)}
-                        style={{
-                          padding: "5px 10px",
-                          borderRadius: "16px",
-                          fontSize: "12px",
-                          fontWeight: "500",
-                          border: `1.5px solid ${editForm.skills?.includes(skill) ? "#1E3A8A" : "#E2E8F0"}`,
-                          background: editForm.skills?.includes(skill)
-                            ? "#1E3A8A"
-                            : "white",
-                          color: editForm.skills?.includes(skill)
-                            ? "white"
-                            : "#374151",
-                          cursor: "pointer",
-                        }}
-                      >
-                        {skill}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
+                    <label style={{ fontSize: '13px', fontWeight: '600' }}>
+                      {t('skillsField')}
+                    </label>
+                    <span style={{
+                      fontSize: '11px', fontWeight: '700',
+                      color: (editForm.skills?.length || 0) >= 3 ? '#DC2626' : '#6366F1',
+                      background: (editForm.skills?.length || 0) >= 3 ? '#FEF2F2' : '#EEF2FF',
+                      padding: '2px 8px', borderRadius: '999px',
+                    }}>
+                      {editForm.skills?.length || 0}/3
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {skillOptions.map((skill) => {
+                      const isSelected = editForm.skills?.includes(skill);
+                      const isDisabled = !isSelected && (editForm.skills?.length || 0) >= 3;
+                      return (
+                        <button
+                          key={skill}
+                          type="button"
+                          onClick={() => toggleSkill(skill)}
+                          disabled={isDisabled}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '16px',
+                            fontSize: '12px',
+                            fontWeight: '500',
+                            border: `1.5px solid ${isSelected ? '#1E3A8A' : '#E2E8F0'}`,
+                            background: isSelected ? '#1E3A8A' : isDisabled ? '#F8FAFC' : 'white',
+                            color: isSelected ? 'white' : isDisabled ? '#CBD5E1' : '#374151',
+                            cursor: isDisabled ? 'not-allowed' : 'pointer',
+                            opacity: isDisabled ? 0.5 : 1,
+                          }}
+                        >
+                          {skill}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <div
@@ -1239,13 +1334,7 @@ export default function LabourDashboard() {
                         color: STATUS_COLORS[b.status] || "#64748B",
                       }}
                     >
-                      {b.status === "pending"
-                        ? t("statusPending")
-                        : b.status === "confirmed"
-                          ? t("statusConfirmed")
-                          : b.status === "completed"
-                            ? t("statusCompleted")
-                            : t("statusCancelled")}
+                      {STATUS_LABELS[b.status] || b.status}
                     </span>
                   </div>
 
@@ -1270,17 +1359,33 @@ export default function LabourDashboard() {
                     </div>
                   )}
                   {b.status === "confirmed" && (
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                      <button
+                        onClick={() => updateBookingStatus(b._id, 'in_progress')}
+                        style={{
+                          flex: 1, padding: '8px', borderRadius: '8px',
+                          background: '#7C3AED', border: 'none', color: 'white',
+                          fontWeight: '700', fontSize: '12px', cursor: 'pointer',
+                        }}
+                      >
+                        🔧 Start Job
+                      </button>
+                      <button
+                        onClick={() => updateBookingStatus(b._id, 'completed')}
+                        className="btn-success"
+                        style={{ flex: 1, padding: '8px', fontSize: '12px' }}
+                      >
+                        {t('markCompletedBtn')}
+                      </button>
+                    </div>
+                  )}
+                  {b.status === "in_progress" && (
                     <button
-                      onClick={() => updateBookingStatus(b._id, "completed")}
+                      onClick={() => updateBookingStatus(b._id, 'completed')}
                       className="btn-success"
-                      style={{
-                        width: "100%",
-                        padding: "8px",
-                        fontSize: "13px",
-                        marginTop: "8px",
-                      }}
+                      style={{ width: '100%', padding: '8px', fontSize: '12px', marginTop: '8px' }}
                     >
-                      {t("markCompletedBtn")}
+                      {t('markCompletedBtn')}
                     </button>
                   )}
 

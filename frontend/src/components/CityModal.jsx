@@ -1,14 +1,8 @@
 import { useState, useEffect } from 'react';
+import api from '../api';
 
-const CITIES = ['Nowrozabad', 'Birshingpur Pali', 'Dindori'];
 const STORAGE_KEY = 'kroeasy_city';
 const LANG_KEY = 'kroeasy_lang';
-
-const CITY_NAMES = {
-  'Nowrozabad': { hi: 'नवरोज़ाबाद', en: 'Nowrozabad' },
-  'Birshingpur Pali': { hi: 'बीरसिंहपुर पाली', en: 'Birshingpur Pali' },
-  'Dindori': { hi: 'डिंडोरी', en: 'Dindori' },
-};
 
 export default function CityModal({ onCitySelected, forceOpen }) {
   const [open, setOpen] = useState(false);
@@ -17,10 +11,27 @@ export default function CityModal({ onCitySelected, forceOpen }) {
   const [step, setStep] = useState(1);
   const [chosenLang, setChosenLang] = useState('');
   const [selected, setSelected] = useState('');
+  const [locations, setLocations] = useState([]);
+  const [loadingLocs, setLoadingLocs] = useState(false);
 
   // Determine which steps to show
   const needsLang = !localStorage.getItem(LANG_KEY);
   const needsCity = !localStorage.getItem(STORAGE_KEY);
+
+  useEffect(() => {
+    const fetchLocs = async () => {
+        setLoadingLocs(true);
+        try {
+            const { data } = await api.get('/locations');
+            setLocations(data);
+        } catch (err) {
+            console.error('Failed to fetch cities', err);
+        } finally {
+            setLoadingLocs(false);
+        }
+    };
+    fetchLocs();
+  }, []);
 
   useEffect(() => {
     if (forceOpen) {
@@ -161,20 +172,24 @@ export default function CityModal({ onCitySelected, forceOpen }) {
             <p style={{ margin: '8px 0 20px', textAlign: 'center', fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
               {isHi ? 'नज़दीकी workers और cars देखें' : 'See workers and cars near you'}
             </p>
-            <div style={{ display: 'grid', gap: 10 }}>
-              {CITIES.map(city => (
+            <div style={{ display: 'grid', gap: 10, maxHeight: 300, overflowY: 'auto', paddingRight: 4 }}>
+              {loadingLocs ? (
+                  <div style={{ textAlign: 'center', padding: 20, fontSize: 14, color: '#64748B' }}>Loading cities...</div>
+              ) : locations.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: 20, fontSize: 14, color: '#64748B' }}>No active cities found</div>
+              ) : locations.map(loc => (
                 <button
-                  key={city}
-                  onClick={() => { setSelected(city); handleCitySelect(city); }}
+                  key={loc._id}
+                  onClick={() => { setSelected(loc.city); handleCitySelect(loc.city); }}
                   style={{
                     width: '100%', padding: '13px 16px', borderRadius: 13, border: '2px solid',
-                    borderColor: selected === city ? '#4338ca' : '#e2e8f0',
+                    borderColor: selected === loc.city ? '#4338ca' : '#e2e8f0',
                     cursor: 'pointer', fontFamily: 'inherit', fontWeight: 700,
                     fontSize: 14, textAlign: 'left', display: 'flex',
                     alignItems: 'center', justifyContent: 'space-between',
-                    background: selected === city ? 'linear-gradient(135deg,#4338ca,#7c3aed)' : '#f8fafc',
-                    color: selected === city ? '#fff' : '#1e293b',
-                    boxShadow: selected === city ? '0 4px 16px rgba(79,70,229,0.3)' : 'none',
+                    background: selected === loc.city ? 'linear-gradient(135deg,#4338ca,#7c3aed)' : '#f8fafc',
+                    color: selected === loc.city ? '#fff' : '#1e293b',
+                    boxShadow: selected === loc.city ? '0 4px 16px rgba(79,70,229,0.3)' : 'none',
                     transition: 'all 0.18s ease',
                   }}
                 >
@@ -182,12 +197,12 @@ export default function CityModal({ onCitySelected, forceOpen }) {
                     <span style={{
                       display: 'inline-flex', width: 30, height: 30, borderRadius: '50%',
                       alignItems: 'center', justifyContent: 'center',
-                      background: selected === city ? 'rgba(255,255,255,0.2)' : '#dbeafe',
+                      background: selected === loc.city ? 'rgba(255,255,255,0.2)' : '#dbeafe',
                       fontSize: 15, flexShrink: 0,
                     }}>🏙️</span>
                     <span>
-                      <div>{isHi ? CITY_NAMES[city].hi : CITY_NAMES[city].en}</div>
-                      {isHi && <div style={{ fontSize: 11, opacity: 0.75, fontWeight: 500 }}>{CITY_NAMES[city].en}</div>}
+                      <div>{isHi ? (loc.nameHi || loc.city) : loc.city}</div>
+                      {isHi && loc.nameHi && <div style={{ fontSize: 11, opacity: 0.75, fontWeight: 500 }}>{loc.city}</div>}
                     </span>
                   </span>
                   <span style={{ fontSize: 16, opacity: 0.7 }}>→</span>
@@ -208,4 +223,4 @@ export default function CityModal({ onCitySelected, forceOpen }) {
   );
 }
 
-export { CITIES, STORAGE_KEY, LANG_KEY };
+export { STORAGE_KEY, LANG_KEY };

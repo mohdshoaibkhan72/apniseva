@@ -17,8 +17,17 @@ import MapPicker from '../components/MapPicker';
 const STATUS_COLORS = {
   pending: '#F97316',
   confirmed: '#3B82F6',
+  in_progress: '#8B5CF6',
   completed: '#16A34A',
   cancelled: '#EF4444',
+};
+
+const STATUS_LABELS = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
 };
 
 
@@ -286,7 +295,7 @@ function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
               >
                 <option value="">{t('selectCity')}</option>
                 {availableLocations.map(loc => (
-                  <option key={loc._id} value={loc.city}>{loc.city}</option>
+                  <option key={loc._id} value={loc.city}>{lang === 'hi' ? (loc.nameHi || loc.city) : loc.city}</option>
                 ))}
               </select>
             </div>
@@ -364,8 +373,8 @@ function CityPickerRow({ city, lang, onCityChange, locations = [] }) {
   // Helper for Hindi labels
   const getLabel = (cEn) => {
     if (lang !== 'hi') return cEn;
-    const labels = { 'Nowrozabad': 'नवरोज़ाबाद', 'Birshingpur Pali': 'बीरसिंहपुर पाली', 'Dindori': 'डिंडोरी' };
-    return labels[cEn] || cEn;
+    const found = locations.find(l => l.city === cEn);
+    return found?.nameHi || cEn;
   };
 
   const cityLabel = city
@@ -1047,6 +1056,7 @@ export default function UserDashboard() {
               { label: t('filterAll'), value: '' },
               { label: t('statusPending'), value: 'pending' },
               { label: t('statusConfirmed'), value: 'confirmed' },
+              { label: 'In Progress', value: 'in_progress' },
               { label: t('statusCompleted'), value: 'completed' },
               { label: t('statusCancelled'), value: 'cancelled' },
             ].map(f => (
@@ -1077,7 +1087,7 @@ export default function UserDashboard() {
                         {isLabour ? t('serviceBooking') : t('carBooking')}
                       </div>
                       <span style={{ padding: '4px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: '600', background: STATUS_COLORS[b.status] + '20', color: STATUS_COLORS[b.status] }}>
-                        {b.status === 'pending' ? t('statusPending') : b.status === 'confirmed' ? t('statusConfirmed') : b.status === 'completed' ? t('statusCompleted') : t('statusCancelled')}
+                        {STATUS_LABELS[b.status] || b.status}
                       </span>
                     </div>
                     <div style={{ background: '#F1F5F9', borderRadius: '10px', padding: '10px 12px', marginBottom: '10px' }}>
@@ -1134,7 +1144,7 @@ export default function UserDashboard() {
                             ✕ {t('cancel')}
                           </button>
                         )}
-                        {(b.status === 'pending' || b.status === 'confirmed') && (
+                        {(b.status === 'pending' || b.status === 'confirmed' || b.status === 'in_progress') && (
                           <button onClick={() => handleCallFromBooking(b)} style={{ padding: '10px 14px', borderRadius: '10px', background: '#16A34A', border: 'none', color: 'white', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}>
                             {t('callProvider')}
                           </button>

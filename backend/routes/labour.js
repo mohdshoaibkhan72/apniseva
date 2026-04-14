@@ -159,6 +159,10 @@ router.patch('/:id', protect, authorize('labour'), async (req, res) => {
         if (labour.userId.toString() !== req.user._id.toString()) {
             return res.status(403).json({ message: 'Not authorized' });
         }
+        // Enforce max 3 skills
+        if (Array.isArray(req.body.skills) && req.body.skills.length > 3) {
+            return res.status(400).json({ message: 'Workers can select a maximum of 3 skills/services.' });
+        }
         const updated = await Labour.findByIdAndUpdate(req.params.id, req.body, { new: true })
             .populate('userId', 'name phone city');
         res.json(updated);

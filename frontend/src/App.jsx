@@ -31,6 +31,7 @@ const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const ReelsPage = lazy(() => import("./pages/ReelsPage"));
 const WorkerProfile = lazy(() => import("./pages/WorkerProfile"));
+const SubscriptionPage = lazy(() => import("./pages/SubscriptionPage"));
 
 const PageLoader = () => (
   <div
@@ -74,50 +75,54 @@ const AppRoutes = () => {
   useEffect(() => {
     const routeMeta = {
       "/": {
-        title:
-          "KroEasy – Electrician, Beautician, AC Technician, Car Booking in Nowrozabad & Birshingpur Pali",
+        title: "Antigravity – Book Home Services Across India | Electrician, Plumber, Beautician & More",
         description:
-          "KroEasy – Nowrozabad aur Birshingpur Pali mein verified Electrician, Plumber, Beautician, AC Technician, Carpenter, Mason aur Car Booking service. Free registration, trusted workers.",
+          "Antigravity connects you with verified local service workers. Book Electricians, Plumbers, Beauticians, AC Technicians & more in your city. No commission model.",
       },
       "/about": {
-        title: "Sultan Ali – Founder & CEO of KroEasy | Nowrozabad",
+        title: "About Antigravity – India's No-Commission Home Services Marketplace",
         description:
-          "Sultan Ali är the founder and CEO of KroEasy – a local services platform for Nowrozabad and Birshingpur Pali.",
+          "Learn about Antigravity – the subscription-based home services platform built for PAN India expansion.",
       },
       "/terms": {
-        title: "KroEasy Terms & Conditions",
+        title: "Antigravity Terms & Conditions",
         description:
-          "Terms and conditions for KroEasy local service marketplace in Nowrozabad and Birshingpur Pali.",
+          "Terms and conditions for the Antigravity home services marketplace.",
       },
       "/privacy": {
-        title: "KroEasy Privacy Policy",
+        title: "Antigravity Privacy Policy",
         description:
-          "Privacy policy for KroEasy local service marketplace users and service providers.",
+          "Privacy policy for Antigravity platform users and service providers.",
       },
       "/support": {
-        title: "KroEasy Support",
+        title: "Antigravity Support",
         description:
-          "Contact and support page for KroEasy users and service providers.",
+          "Contact and support page for Antigravity users and service providers.",
       },
       "/services": {
         title:
-          "KroEasy Services – Book Local Electricians, Plumbers, Car Booking",
+          "Browse Services – Antigravity | Book Local Electricians, Plumbers & More",
         description:
-          "Browse and book local service professionals in Nowrozabad & Birshingpur Pali.",
+          "Browse and book verified local service professionals near you on Antigravity.",
       },
       "/booking-success": {
-        title: "Booking Success | KroEasy",
-        description: "Your service booking was successful on KroEasy.",
+        title: "Booking Confirmed | Antigravity",
+        description: "Your service booking was successful on Antigravity.",
+      },
+      "/subscription": {
+        title: "Antigravity Subscription – ₹499/month | 3 Months Free Trial",
+        description:
+          "Subscribe to Antigravity for ₹499/month after your free 3-month trial. Get unlimited job access. No commission ever.",
       },
     };
 
     const meta = routeMeta[location.pathname] || {
-      title: "KroEasy – Local Services in Nowrozabad",
+      title: "Antigravity – Home Services Marketplace India",
       description:
-        "KroEasy local services platform for Nowrozabad and Birshingpur Pali.",
+        "Antigravity – Book verified home service workers near you across India.",
     };
 
-    const canonicalHref = `https://kroeasy.com${location.pathname === "/" ? "/" : location.pathname}`;
+    const canonicalHref = `https://antigravity.in${location.pathname === "/" ? "/" : location.pathname}`;
     let canonicalLink = document.querySelector('link[rel="canonical"]');
     if (!canonicalLink) {
       canonicalLink = document.createElement("link");
@@ -137,7 +142,7 @@ const AppRoutes = () => {
 
     return () => {
       if (canonicalLink)
-        canonicalLink.href = previousCanonical || "https://kroeasy.com/";
+        canonicalLink.href = previousCanonical || "https://antigravity.in/";
       if (metaDesc && previousDesc != null)
         metaDesc.setAttribute("content", previousDesc);
     };
@@ -215,6 +220,14 @@ const AppRoutes = () => {
       <Route path="/about" element={<AboutPage />} />
       <Route path="/reels" element={<ReelsPage />} />
       <Route path="/profile/:type/:id" element={<WorkerProfile />} />
+      <Route
+        path="/subscription"
+        element={
+          <ProtectedRoute roles={["labour"]}>
+            <SubscriptionPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

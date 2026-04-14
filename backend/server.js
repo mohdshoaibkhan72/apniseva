@@ -55,10 +55,11 @@ app.use('/api/pwa', require('./routes/pwa'));
 app.use('/api/locations', require('./routes/location'));
 app.use('/api/citypartner', require('./routes/citypartner'));
 app.use('/api/videos',     require('./routes/video'));       // Reels / video feed
+app.use('/api/subscription', require('./routes/subscription')); // Subscription & payments
 
 // Health check (also used by keep-alive)
 app.get('/api/health', (req, res) =>
-    res.json({ status: 'OK', message: 'ApniSeva API running', uptime: process.uptime() | 0 })
+    res.json({ status: 'OK', message: 'Antigravity API running', uptime: process.uptime() | 0 })
 );
 
 // 404 handler

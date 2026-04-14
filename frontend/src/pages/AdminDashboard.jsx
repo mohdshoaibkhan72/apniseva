@@ -11,6 +11,13 @@ import React from 'react';
 const ADMIN_WA = import.meta.env.VITE_ADMIN_WHATSAPP || '';
 const MAP_LIBRARIES = ['places'];
 
+const ALL_SERVICES = [
+  'Electrician', 'Plumber', 'Carpenter', 'Mason',
+  'Beautician', 'AC Technician', 'Mehndi Artist', 'Helper',
+  'Painter', 'Pest Control', 'CCTV Technician', 'Water Purifier',
+  'Home Cleaning', 'Gardener', 'Driver',
+];
+
 function openWhatsApp(b) {
   const pd = b.providerDetails;
   const isLabour = b.providerType === 'labour';
@@ -114,7 +121,7 @@ export default function AdminDashboard() {
   // ── Locations state ──
   const [locations, setLocations] = useState([]);
   const [locLoading, setLocLoading] = useState(false);
-  const [locForm, setLocForm] = useState({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+  const [locForm, setLocForm] = useState({ city: '', nameHi: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, enabledServices: [], location: { lat: 28.6139, lng: 77.2090 } });
   const [locEditId, setLocEditId] = useState(null);
   const [locSaving, setLocSaving] = useState(false);
   // ── User Addresses state ──
@@ -122,6 +129,27 @@ export default function AdminDashboard() {
   const [addrForm, setAddrForm] = useState({ label: 'Home', address: '', location: { lat: 28.6139, lng: 77.2090 } });
   const [addrSaving, setAddrSaving] = useState(false);
   const [addrAutocomplete, setAddrAutocomplete] = useState(null);
+
+  // ── Subscriptions state ──
+  const [subs, setSubs] = useState([]);
+  const [subsLoading, setSubsLoading] = useState(false);
+
+  const fetchSubscriptions = async () => {
+    setSubsLoading(true);
+    try {
+      const { data } = await api.get('/subscription/admin/all');
+      setSubs(data);
+    } catch { toast.error('Failed to load subscriptions'); }
+    finally { setSubsLoading(false); }
+  };
+
+  const handleSubOverride = async (subId, updateData) => {
+    try {
+      await api.patch(`/subscription/admin/${subId}/override`, updateData);
+      toast.success('Subscription updated successfully');
+      fetchSubscriptions();
+    } catch { toast.error('Failed to update subscription'); }
+  };
 
   const sendBroadcast = async () => {
     if (!bcTitle.trim() || !bcBody.trim()) { toast.error('Title and message are required'); return; }
@@ -281,7 +309,7 @@ export default function AdminDashboard() {
         setLocations(prev => [...prev, data]);
         toast.success('Location added');
       }
-      setLocForm({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+      setLocForm({ city: '', nameHi: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, enabledServices: [], location: { lat: 28.6139, lng: 77.2090 } });
       setLocEditId(null);
     } catch { toast.error('Failed to save location'); }
     finally { setLocSaving(false); }
@@ -300,10 +328,12 @@ export default function AdminDashboard() {
     setLocEditId(loc._id);
     setLocForm({
       city: loc.city,
+      nameHi: loc.nameHi || '',
       pincode: loc.pincode || '',
       areas: (loc.areas || []).join(', '),
       serviceRadius: loc.serviceRadius || 10,
       isActive: loc.isActive !== undefined ? loc.isActive : true,
+      enabledServices: loc.enabledServices || [],
       location: {
         lat: loc.location?.coordinates?.[1] || 28.6139,
         lng: loc.location?.coordinates?.[0] || 77.2090
@@ -571,6 +601,7 @@ export default function AdminDashboard() {
           { key: 'banners', label: '🖼️ Banners' },
           { key: 'locations', label: '📍 Cities/Areas' },
           { key: 'videos', label: '🎬 Videos' },
+          { key: 'subs', label: '💳 Subs' },
         ].map(tab => (
           <button key={tab.key} onClick={() => {
             setActiveTab(tab.key);
@@ -584,6 +615,7 @@ export default function AdminDashboard() {
                 .catch(() => toast.error('Failed to load videos'))
                 .finally(() => setVideoTabLoading(false));
             }
+            if (tab.key === 'subs') fetchSubscriptions();
           }} style={{ flexShrink: 0, padding: '12px 14px', border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: '600', color: activeTab === tab.key ? '#1E3A8A' : '#64748B', borderBottom: activeTab === tab.key ? '3px solid #1E3A8A' : '3px solid transparent', whiteSpace: 'nowrap' }}>{tab.label}</button>
         ))}
       </div>
@@ -1671,7 +1703,7 @@ export default function AdminDashboard() {
             <form onSubmit={saveLocation} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>CITY NAME *</label>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>CITY NAME (ENGLISH) *</label>
                   {isLoaded ? (
                     <Autocomplete onLoad={(ac) => setAutocomplete(ac)} onPlaceChanged={onPlaceChanged}>
                       <input type="text" className="input-field" placeholder="e.g. Prayagraj" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />
@@ -1679,14 +1711,52 @@ export default function AdminDashboard() {
                   ) : <input type="text" className="input-field" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />}
                 </div>
                 <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>HINDI NAME (नवरोज़ाबाद)</label>
+                  <input type="text" className="input-field" placeholder="e.g. प्रयागराज" value={locForm.nameHi} onChange={e => setLocForm({...locForm, nameHi: e.target.value})} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div>
                     <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>PINCODE (OPTIONAL)</label>
                     <input type="text" className="input-field" placeholder="e.g. 484555" value={locForm.pincode} onChange={e => setLocForm({...locForm, pincode: e.target.value})} />
+                </div>
+                <div>
+                    {/* Placeholder for future specific field or just empty to keep layout */}
                 </div>
               </div>
 
               <div>
                 <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>SUB-AREAS / WARDS (COMMA SEPARATED)</label>
                 <textarea className="input-field" style={{ minHeight: '60px', padding: '12px' }} placeholder="Civil Lines, Katra, Mumfordganj..." value={locForm.areas} onChange={e => setLocForm({...locForm, areas: e.target.value})} />
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B' }}>ENABLED SERVICES (EMPTY = ALL)</label>
+                    <button type="button" onClick={() => setLocForm({ ...locForm, enabledServices: [] })} style={{ fontSize: '10px', background: 'none', border: '1px solid #CBD5E1', borderRadius: '4px', cursor: 'pointer', padding: '2px 6px' }}>Clear Filter</button>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', padding: '12px', border: '1.5px solid #E2E8F0', borderRadius: '12px', background: '#F8FAFC' }}>
+                    {ALL_SERVICES.map(svc => {
+                      const enabled = locForm.enabledServices.length === 0 || locForm.enabledServices.includes(svc);
+                      return (
+                        <button key={svc} type="button" onClick={() => {
+                            let curr = [...locForm.enabledServices];
+                            if (curr.length === 0) curr = [...ALL_SERVICES]; // if it was "all", prepopulate and remove clicked
+                            
+                            if (curr.includes(svc)) {
+                                curr = curr.filter(s => s !== svc);
+                            } else {
+                                curr.push(svc);
+                            }
+                            if (curr.length === ALL_SERVICES.length) curr = []; // Reset to empty if all selected
+                            setLocForm({...locForm, enabledServices: curr});
+                        }} style={{ padding: '6px 12px', borderRadius: '20px', fontSize: '11px', fontWeight: '700', border: `1.5px solid ${enabled ? '#1E3A8A' : '#CBD5E1'}`, background: enabled ? '#1E3A8A' : 'white', color: enabled ? 'white' : '#64748B', cursor: 'pointer', transition: 'all 0.2s' }}>
+                            {svc}
+                        </button>
+                      );
+                    })}
+                </div>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '16px', alignItems: 'end' }}>
@@ -1728,7 +1798,7 @@ export default function AdminDashboard() {
                 <button type="submit" className="btn-primary" disabled={locSaving} style={{ flex: 2, padding: '14px', fontSize: '14px' }}>
                     {locSaving ? 'PROCESSING...' : locEditId ? 'UPDATE SERVICE HUB' : 'REGISTER SERVICE HUB'}
                 </button>
-                {locEditId && <button type="button" onClick={() => { setLocEditId(null); setLocForm({ city:'', pincode:'', areas:'', serviceRadius:10, isActive:true, location: { lat: 28.6139, lng: 77.2090 } }); }} className="btn-outline" style={{ flex: 1 }}>CANCEL</button>}
+                {locEditId && <button type="button" onClick={() => { setLocEditId(null); setLocForm({ city:'', nameHi:'', pincode:'', areas:'', serviceRadius:10, isActive:true, enabledServices:[], location: { lat: 28.6139, lng: 77.2090 } }); }} className="btn-outline" style={{ flex: 1 }}>CANCEL</button>}
               </div>
             </form>
           </div>
@@ -1745,7 +1815,9 @@ export default function AdminDashboard() {
                   <div style={{ background: loc.isActive ? '#F8FAFC' : '#FEF2F2', padding: '12px 16px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '18px' }}>🏙️</span>
-                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#1E3A8A' }}>{loc.city}</div>
+                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#1E3A8A' }}>
+                          {loc.city} <span style={{ fontWeight: '400', fontSize: '13px', color: '#64748B', marginLeft: '6px' }}>({loc.nameHi || 'N/A'})</span>
+                        </div>
                         {!loc.isActive && <span style={{ fontSize: '9px', background: '#DC2626', color: 'white', padding: '2px 6px', borderRadius: '4px', fontWeight: '800' }}>OFFLINE</span>}
                     </div>
                     <div style={{ display: 'flex', gap: '8px' }}>
@@ -1766,6 +1838,104 @@ export default function AdminDashboard() {
                            {loc.areas?.length > 3 && <span style={{ fontSize: '10px', color: '#64748B' }}>+{loc.areas.length - 3} more</span>}
                         </div>
                      </div>
+                  </div>
+                  <div style={{ padding: '0 16px 16px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                     <div style={{ fontSize: '10px', fontWeight: '800', width: '100%', color: '#94A3B8', marginBottom: '2px' }}>SERVICES:</div>
+                     {(!loc.enabledServices || loc.enabledServices.length === 0) ? (
+                        <span style={{ fontSize: '10px', background: '#DCFCE7', color: '#16A34A', padding: '2px 8px', borderRadius: '6px', fontWeight: '800' }}>ALL SERVICES ENABLED</span>
+                     ) : (
+                        loc.enabledServices.map(s => <span key={s} style={{ fontSize: '10px', background: '#F1F5F9', color: '#475569', padding: '2px 8px', borderRadius: '6px', fontWeight: '600' }}>{s}</span>)
+                     )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Videos Tab */}
+      {activeTab === 'videos' && (
+        <div style={{ padding: '16px' }}>
+          <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '16px' }}>🎬 Video Reels ({adminVideos.length})</h3>
+          {videoTabLoading ? (
+            <div style={{ padding: '40px', textAlign: 'center' }}><div className="spinner" /></div>
+          ) : adminVideos.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>No videos found</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
+              {adminVideos.map(v => (
+                <div key={v._id} className="card" style={{ overflow: 'hidden' }}>
+                  <div style={{ backgroundColor: '#000', position: 'relative' }}>
+                    <video src={v.videoUrl} preload="metadata" style={{ width: '100%', height: '220px', objectFit: 'cover' }} />
+                    <div style={{ position: 'absolute', top: 5, right: 5, background: 'rgba(0,0,0,0.5)', color: 'white', padding: '2px 6px', borderRadius: '4px', fontSize: '10px' }}>
+                      👁️ {v.views}
+                    </div>
+                  </div>
+                  <div style={{ padding: '8px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: '700' }}>{v.workerId?.userId?.name || 'Worker'}</div>
+                    <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>{v.serviceCategory}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Subscriptions Tab */}
+      {activeTab === 'subs' && (
+        <div style={{ padding: '16px' }}>
+          <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '16px' }}>💳 Subscriptions</h3>
+          {subsLoading ? (
+            <div style={{ textAlign: 'center', padding: '40px' }}><div className="spinner" /></div>
+          ) : subs.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>No subscriptions found</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {subs.map(s => (
+                <div key={s._id} className="card" style={{ padding: '16px', borderLeft: `4px solid ${s.status === 'active' ? '#16A34A' : s.status === 'trial' ? '#3B82F6' : '#EF4444'}` }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                    <div>
+                      <div style={{ fontWeight: '700', fontSize: '15px' }}>{s.userId?.name || 'Unknown'}</div>
+                      <div style={{ fontSize: '12px', color: '#64748B' }}>📱 {s.userId?.phone} • {s.providerType === 'labour' ? 'Worker' : 'Car Owner'}</div>
+                    </div>
+                    <span className="badge" style={{ background: s.status === 'active' ? '#DCFCE7' : s.status === 'trial' ? '#EFF6FF' : '#FEF2F2', color: s.status === 'active' ? '#16A34A' : s.status === 'trial' ? '#3B82F6' : '#DC2626' }}>
+                      {s.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748B', marginTop: '8px' }}>
+                    <div>Plan: <strong>{s.plan}</strong></div>
+                    {s.status === 'trial' && <div>Trial Ends: <strong>{new Date(s.trialEndsAt).toLocaleDateString('en-IN')}</strong></div>}
+                    {s.status === 'active' && <div>Active Until: <strong>{new Date(s.currentPeriodEnd).toLocaleDateString('en-IN')}</strong></div>}
+                  </div>
+                  
+                  {/* Admin Context Actions */}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+                    {s.status === 'trial' && (
+                      <button onClick={() => {
+                        const days = window.prompt("Extend trial by how many days?", "30");
+                        if (days && !isNaN(days)) {
+                          const newDate = new Date(s.trialEndsAt);
+                          newDate.setDate(newDate.getDate() + parseInt(days));
+                          handleSubOverride(s._id, { status: 'trial', trialEndsAt: newDate });
+                        }
+                      }} style={{ flex: 1, padding: '8px', background: '#F1F5F9', border: '1.5px solid #E2E8F0', borderRadius: '8px', fontSize: '12px', fontWeight: '700', color: '#3B82F6', cursor: 'pointer' }}>
+                        Extend Trial
+                      </button>
+                    )}
+                    {(s.status === 'expired' || s.status === 'cancelled') && (
+                      <button onClick={() => {
+                        const days = window.prompt("Activate subscription manually for how many days?", "30");
+                        if (days && !isNaN(days)) {
+                          const newDate = new Date();
+                          newDate.setDate(newDate.getDate() + parseInt(days));
+                          handleSubOverride(s._id, { status: 'active', currentPeriodEnd: newDate });
+                        }
+                      }} style={{ flex: 1, padding: '8px', background: '#DCFCE7', border: '1.5px solid #BBF7D0', borderRadius: '8px', fontSize: '12px', fontWeight: '700', color: '#16A34A', cursor: 'pointer' }}>
+                        Activate Manually
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

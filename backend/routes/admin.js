@@ -760,15 +760,17 @@ router.get('/locations', protect, authorize('admin'), async (req, res) => {
 // POST /api/admin/locations - add new location
 router.post('/locations', protect, authorize('admin'), async (req, res) => {
     try {
-        const { city, pincode, areas, location: geoLoc, serviceRadius, isActive } = req.body;
+        const { city, nameHi, pincode, areas, location: geoLoc, serviceRadius, isActive, enabledServices } = req.body;
         if (!city) return res.status(400).json({ message: 'City name is required' });
         const location = await Location.create({ 
             city, 
+            nameHi,
             pincode, 
             areas: areas || [], 
             location: geoLoc,
             serviceRadius: serviceRadius || 10,
-            isActive: isActive !== undefined ? isActive : true
+            isActive: isActive !== undefined ? isActive : true,
+            enabledServices: enabledServices || []
         });
         res.status(201).json(location);
     } catch (err) {
@@ -824,6 +826,38 @@ router.delete('/users/:userId/addresses/:addrId', protect, authorize('admin'), a
         user.savedAddresses = user.savedAddresses.filter(a => a._id.toString() !== req.params.addrId);
         await user.save();
         res.json({ message: 'Address removed', addresses: user.savedAddresses });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// PATCH /api/admin/locations/:id/services — admin: update which services are enabled in a city
+router.patch('/locations/:id/services', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { enabledServices } = req.body;
+        if (!Array.isArray(enabledServices)) {
+            return res.status(400).json({ message: 'enabledServices must be an array' });
+        }
+        const location = await Location.findByIdAndUpdate(
+            req.params.id,
+            { enabledServices },
+            { new: true }
+        );
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+        res.json(location);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// PATCH /api/admin/locations/:id/toggle — admin: toggle a location active/inactive
+router.patch('/locations/:id/toggle', protect, authorize('admin'), async (req, res) => {
+    try {
+        const location = await Location.findById(req.params.id);
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+        location.isActive = !location.isActive;
+        await location.save();
+        res.json(location);
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
