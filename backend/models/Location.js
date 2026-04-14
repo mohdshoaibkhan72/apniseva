@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const locationSchema = new mongoose.Schema({
     city: { type: String, required: true, trim: true },
+    nameHi: { type: String, trim: true }, // Hindi translation
     pincode: { type: String, trim: true },
     areas: [{ type: String, trim: true }],
     location: {

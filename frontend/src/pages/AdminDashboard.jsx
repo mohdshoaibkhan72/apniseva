@@ -114,7 +114,7 @@ export default function AdminDashboard() {
   // ── Locations state ──
   const [locations, setLocations] = useState([]);
   const [locLoading, setLocLoading] = useState(false);
-  const [locForm, setLocForm] = useState({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+  const [locForm, setLocForm] = useState({ city: '', nameHi: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
   const [locEditId, setLocEditId] = useState(null);
   const [locSaving, setLocSaving] = useState(false);
   // ── User Addresses state ──
@@ -281,7 +281,7 @@ export default function AdminDashboard() {
         setLocations(prev => [...prev, data]);
         toast.success('Location added');
       }
-      setLocForm({ city: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
+      setLocForm({ city: '', nameHi: '', pincode: '', areas: '', serviceRadius: 10, isActive: true, location: { lat: 28.6139, lng: 77.2090 } });
       setLocEditId(null);
     } catch { toast.error('Failed to save location'); }
     finally { setLocSaving(false); }
@@ -300,6 +300,7 @@ export default function AdminDashboard() {
     setLocEditId(loc._id);
     setLocForm({
       city: loc.city,
+      nameHi: loc.nameHi || '',
       pincode: loc.pincode || '',
       areas: (loc.areas || []).join(', '),
       serviceRadius: loc.serviceRadius || 10,
@@ -1671,7 +1672,7 @@ export default function AdminDashboard() {
             <form onSubmit={saveLocation} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>CITY NAME *</label>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>CITY NAME (ENGLISH) *</label>
                   {isLoaded ? (
                     <Autocomplete onLoad={(ac) => setAutocomplete(ac)} onPlaceChanged={onPlaceChanged}>
                       <input type="text" className="input-field" placeholder="e.g. Prayagraj" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />
@@ -1679,8 +1680,18 @@ export default function AdminDashboard() {
                   ) : <input type="text" className="input-field" value={locForm.city} onChange={e => setLocForm({...locForm, city: e.target.value})} required />}
                 </div>
                 <div>
+                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>HINDI NAME (नवरोज़ाबाद)</label>
+                  <input type="text" className="input-field" placeholder="e.g. प्रयागराज" value={locForm.nameHi} onChange={e => setLocForm({...locForm, nameHi: e.target.value})} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                <div>
                     <label style={{ fontSize: '12px', fontWeight: '700', color: '#64748B', display: 'block', marginBottom: '6px' }}>PINCODE (OPTIONAL)</label>
                     <input type="text" className="input-field" placeholder="e.g. 484555" value={locForm.pincode} onChange={e => setLocForm({...locForm, pincode: e.target.value})} />
+                </div>
+                <div>
+                    {/* Placeholder for future specific field or just empty to keep layout */}
                 </div>
               </div>
 
@@ -1745,7 +1756,9 @@ export default function AdminDashboard() {
                   <div style={{ background: loc.isActive ? '#F8FAFC' : '#FEF2F2', padding: '12px 16px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '18px' }}>🏙️</span>
-                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#1E3A8A' }}>{loc.city}</div>
+                        <div style={{ fontSize: '16px', fontWeight: '800', color: '#1E3A8A' }}>
+                          {loc.city} <span style={{ fontWeight: '400', fontSize: '13px', color: '#64748B', marginLeft: '6px' }}>({loc.nameHi || 'N/A'})</span>
+                        </div>
                         {!loc.isActive && <span style={{ fontSize: '9px', background: '#DC2626', color: 'white', padding: '2px 6px', borderRadius: '4px', fontWeight: '800' }}>OFFLINE</span>}
                     </div>
                     <div style={{ display: 'flex', gap: '8px' }}>

@@ -842,7 +842,7 @@ export default function LabourDashboard() {
                       <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#374151", marginBottom: "5px" }}>{t("city")} ({lang === "hi" ? "मुख्य शहर" : "Primary City"})</label>
                       <select className="input-field" value={editNameForm.city} onChange={(e) => setEditNameForm((f) => ({ ...f, city: e.target.value }))} style={{ padding: "10px 12px", fontSize: "14px" }}>
                         <option value="">{t("selectCity")}</option>
-                        {locations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city}</option>))}
+                        {locations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.nameHi || c.city) : c.city}</option>))}
                       </select>
                     </div>
                     <div style={{ display: "flex", gap: "8px" }}>
@@ -900,7 +900,7 @@ export default function LabourDashboard() {
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
                       {locations.map((c) => {
                         const selected = serviceCities.includes(c.city);
-                        const label = lang === "hi" ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city;
+                        const label = lang === "hi" ? (c.nameHi || c.city) : c.city;
                         return (
                           <button key={c._id} type="button"
                             onClick={() => toggleCity(c.city)}

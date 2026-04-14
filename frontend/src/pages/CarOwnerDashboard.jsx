@@ -5,7 +5,6 @@ import { useNavigate, useLocation } from "react-router-dom";
 import api from "../api";
 import { cache } from "../utils/apiCache";
 import toast from "react-hot-toast";
-import CITIES from "../utils/cities";
 
 const emptyCarForm = {
   carName: "",
@@ -56,6 +55,16 @@ export default function CarOwnerDashboard() {
   const [videoTitle, setVideoTitle] = useState('');
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoError, setVideoError] = useState('');
+  const [availableLocations, setAvailableLocations] = useState([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get('/locations');
+        setAvailableLocations(data);
+      } catch (err) { console.error('Failed to load locations', err); }
+    })();
+  }, []);
 
   // Open the correct tab when navigated from BottomNav with { state: { openTab } }
   useEffect(() => {
@@ -1102,7 +1111,7 @@ export default function CarOwnerDashboard() {
                   <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#374151", marginBottom: "5px" }}>{t("city")} ({lang === "hi" ? "मुख्य शहर" : "Primary City"})</label>
                   <select className="input-field" value={editNameForm.city} onChange={(e) => setEditNameForm((f) => ({ ...f, city: e.target.value }))} style={{ padding: "10px 12px", fontSize: "14px" }}>
                     <option value="">{t("selectCity")}</option>
-                    {CITIES.map((c) => (<option key={c.en} value={c.en}>{lang === "hi" ? c.hi : c.en}</option>))}
+                    {availableLocations.map((c) => (<option key={c._id} value={c.city}>{lang === "hi" ? (c.nameHi || c.city) : c.city}</option>))}
                   </select>
                 </div>
                 <div style={{ display: "flex", gap: "8px" }}>
@@ -1143,12 +1152,12 @@ export default function CarOwnerDashboard() {
                   </div>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
-                  {CITIES.map((c) => {
-                    const selected = serviceCities.includes(c.en);
+                  {availableLocations.map((c) => {
+                    const selected = serviceCities.includes(c.city);
                     return (
-                      <button key={c.en} type="button" onClick={() => toggleCity(c.en)}
+                      <button key={c._id} type="button" onClick={() => toggleCity(c.city)}
                         style={{ padding: "8px 16px", borderRadius: "20px", fontSize: "13px", fontWeight: "700", border: `2px solid ${selected ? "#C2410C" : "#FED7AA"}`, background: selected ? "#C2410C" : "white", color: selected ? "white" : "#9A3412", cursor: "pointer", transition: "all 0.15s", boxShadow: selected ? "0 2px 8px rgba(194,65,12,0.25)" : "none" }}>
-                        {lang === "hi" ? c.hi : c.en} {selected ? "✓" : "+"}
+                        {lang === "hi" ? (c.nameHi || c.city) : c.city} {selected ? "✓" : "+"}
                       </button>
                     );
                   })}

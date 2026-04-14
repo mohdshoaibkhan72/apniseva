@@ -286,7 +286,7 @@ function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
               >
                 <option value="">{t('selectCity')}</option>
                 {availableLocations.map(loc => (
-                  <option key={loc._id} value={loc.city}>{loc.city}</option>
+                  <option key={loc._id} value={loc.city}>{lang === 'hi' ? (loc.nameHi || loc.city) : loc.city}</option>
                 ))}
               </select>
             </div>
@@ -364,8 +364,8 @@ function CityPickerRow({ city, lang, onCityChange, locations = [] }) {
   // Helper for Hindi labels
   const getLabel = (cEn) => {
     if (lang !== 'hi') return cEn;
-    const labels = { 'Nowrozabad': 'नवरोज़ाबाद', 'Birshingpur Pali': 'बीरसिंहपुर पाली', 'Dindori': 'डिंडोरी' };
-    return labels[cEn] || cEn;
+    const found = locations.find(l => l.city === cEn);
+    return found?.nameHi || cEn;
   };
 
   const cityLabel = city

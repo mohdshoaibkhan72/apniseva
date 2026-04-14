@@ -760,10 +760,11 @@ router.get('/locations', protect, authorize('admin'), async (req, res) => {
 // POST /api/admin/locations - add new location
 router.post('/locations', protect, authorize('admin'), async (req, res) => {
     try {
-        const { city, pincode, areas, location: geoLoc, serviceRadius, isActive } = req.body;
+        const { city, nameHi, pincode, areas, location: geoLoc, serviceRadius, isActive } = req.body;
         if (!city) return res.status(400).json({ message: 'City name is required' });
         const location = await Location.create({ 
             city, 
+            nameHi,
             pincode, 
             areas: areas || [], 
             location: geoLoc,

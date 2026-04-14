@@ -204,7 +204,7 @@ export default function RegisterPage() {
             >
               <option value="">{t('selectCity')}</option>
               {locations.map(c => (
-                <option key={c._id} value={c.city}>{lang === 'hi' ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city}</option>
+                <option key={c._id} value={c.city}>{lang === 'hi' ? (c.nameHi || c.city) : c.city}</option>
               ))}
             </select>
           </div>
@@ -237,7 +237,7 @@ export default function RegisterPage() {
                   const sel = serviceCities.includes(c.city);
                   const accent = selectedRole === 'labour' ? '#1E3A8A' : '#C2410C';
                   const light = selectedRole === 'labour' ? '#BFDBFE' : '#FED7AA';
-                  const label = lang === 'hi' ? (c.city === 'Nowrozabad' ? 'नवरोज़ाबाद' : c.city === 'Birshingpur Pali' ? 'बीरसिंहपुर पाली' : c.city === 'Dindori' ? 'डिंडोरी' : c.city) : c.city;
+                  const label = lang === 'hi' ? (c.nameHi || c.city) : c.city;
                   return (
                     <button key={c._id} type="button"
                       onClick={() => toggleServiceCity(c.city)}
