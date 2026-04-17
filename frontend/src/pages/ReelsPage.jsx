@@ -44,8 +44,40 @@ export default function ReelsPage() {
     /* Refs for swipe/drag detection */
     const containerRef = useRef(null);
     const viewportRef = useRef(null);
+    const slideRefs = useRef([]); // for Intersection Observer
     const startY = useRef(0);
     const isDragging = useRef(false);
+
+    /* ── Intersection Observer — unload iframes not in view ─────────────── */
+    const [visibleIdx, setVisibleIdx] = useState(new Set([0]));
+
+    useEffect(() => {
+        if (!videos.length) return;
+        const obs = new IntersectionObserver(
+            (entries) => {
+                setVisibleIdx(prev => {
+                    const next = new Set(prev);
+                    entries.forEach(entry => {
+                        const idx = parseInt(entry.target.dataset.idx, 10);
+                        if (entry.isIntersecting) {
+                            next.add(idx);
+                            // preload adjacent slides
+                            if (idx > 0) next.add(idx - 1);
+                            if (idx < videos.length - 1) next.add(idx + 1);
+                        } else {
+                            // Unload everything more than 1 slide away
+                            if (Math.abs(idx - currentIdx) > 1) next.delete(idx);
+                        }
+                    });
+                    return next;
+                });
+            },
+            { threshold: 0.5 }
+        );
+        slideRefs.current.forEach(el => el && obs.observe(el));
+        return () => obs.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [videos.length, currentIdx]);
 
     /* ── Fetch videos ────────────────────────────────────────────────────── */
     useEffect(() => {
@@ -125,21 +157,6 @@ export default function ReelsPage() {
         return () => window.removeEventListener('keydown', handleKey);
     }, [goNext, goPrev]);
 
-    useEffect(() => {
-        const el = viewportRef.current;
-        if (!el) return;
-
-        el.addEventListener('touchstart', onTouchStart, { passive: true });
-        el.addEventListener('touchend', onTouchEnd, { passive: true });
-        el.addEventListener('mousedown', onMouseDown);
-        el.addEventListener('mouseup', onMouseUp);
-        return () => {
-            el.removeEventListener('touchstart', onTouchStart);
-            el.removeEventListener('touchend', onTouchEnd);
-            el.removeEventListener('mousedown', onMouseDown);
-            el.removeEventListener('mouseup', onMouseUp);
-        };
-    }, [videos, onTouchStart, onTouchEnd, onMouseDown, onMouseUp]);
 
     /* ── Step 1: Book Now tapped — show confirmation sheet ─────────────── */
     const handleBook = () => {
@@ -295,9 +312,16 @@ export default function ReelsPage() {
             )}
 
             {/* ── Main Reel Track ── */}
-            <div style={S.page}>
-                {/* ── Fixed Swipe Capture Layer ── */}
-                <div ref={viewportRef} style={S.swipeZone} aria-hidden="true" />
+            <div
+                ref={viewportRef}
+                style={S.page}
+                onTouchStart={onTouchStart}
+                onTouchEnd={onTouchEnd}
+                onMouseDown={onMouseDown}
+                onMouseUp={onMouseUp}
+            >
+                {/* Invisible swipe-capture layer: pointer-events:none so it NEVER blocks clicks */}
+                <div style={S.swipeZone} aria-hidden="true" />
 
                 <div
                     ref={containerRef}
@@ -323,15 +347,21 @@ export default function ReelsPage() {
                         const o = v.userId || {};
 
                         return (
-                            <div key={v._id || v.videoId} style={S.reelSlide}>
+                            <div
+                              key={v._id || v.videoId}
+                              ref={el => slideRefs.current[index] = el}
+                              data-idx={index}
+                              style={S.reelSlide}
+                            >
                                 {/* VIDEO AREA */}
                                 {IS_SECURE ? (
                                     <iframe
-                                        src={isCurrent ? embedUrl(v.videoId) : ''}
+                                        src={visibleIdx.has(index) ? embedUrl(v.videoId) : ''}
                                         title={v.title || 'Worker reel'}
                                         style={S.iframe}
-                                        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                                        allow="autoplay; encrypted-media; fullscreen; picture-in-picture; playsinline; accelerometer; gyroscope"
                                         allowFullScreen
+                                        loading="lazy"
                                     />
                                 ) : (
                                     <>
@@ -452,15 +482,14 @@ const S = {
         border: 'none',
     },
     swipeZone: {
-        /* Sits ABOVE iframe (z:5), BELOW info panel (z:10).
-           Captures swipe/drag events that the iframe would steal.
-           Full-height so swipe works anywhere on the screen. */
+        /* Transparent marker layer — pointer-events:none so it NEVER blocks buttons/links.
+           Swipe events are now captured on the page div itself. */
         position: 'absolute', top: 0, left: 0, right: 0,
         height: '100%',
         zIndex: 5,
         background: 'transparent',
-        touchAction: 'none',
-        cursor: 'grab',
+        pointerEvents: 'none',   // ← KEY FIX: never intercepts clicks
+        touchAction: 'pan-y',
     },
     thumbBg: {
         position: 'absolute', top: 0, left: 0,
@@ -493,13 +522,15 @@ const S = {
     },
     /* ── Info overlay ──
        Pinned to the very bottom of screen (no gap).
-       background: transparent — video + gradient shows through.   */
+       background: transparent — video + gradient shows through.
+       pointerEvents:auto ensures ALL buttons inside it are clickable. */
     card: {
         position: 'absolute',
         bottom: 0, left: 0, right: 0,
-        padding: '0 16px 28px',   // 28px bottom breathing room from edge
-        zIndex: 10,
+        padding: '0 16px 28px',
+        zIndex: 20,             // ← raised above swipeZone (z:5)
         background: 'transparent',
+        pointerEvents: 'auto',  // ← ensures all children are clickable
     },
     avatar: {
         width: '42px', height: '42px',

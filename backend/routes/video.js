@@ -40,6 +40,11 @@ router.get('/', async (req, res) => {
 
         const filter = { isActive: true };
 
+        // Optional: filter by a specific uploader (for worker profile page)
+        if (req.query.uploaderId) {
+            filter.uploaderId = req.query.uploaderId;
+        }
+
         const [videos, total] = await Promise.all([
             Video.find(filter)
                 .populate('userId', 'name phone avatar')

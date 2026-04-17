@@ -59,7 +59,7 @@ export default function SubscriptionPage() {
         key: data.keyId,
         amount: data.amount,
         currency: data.currency,
-        name: 'Antigravity',
+        name: 'KroEasy',
         description: 'Monthly Subscription – ₹499/month',
         order_id: data.orderId,
         handler: async (response) => {
@@ -69,7 +69,7 @@ export default function SubscriptionPage() {
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
             });
-            toast.success('🎉 Subscription activated! Welcome to Antigravity Pro!');
+            toast.success('🎉 Subscription activated! Welcome to KroEasy Pro!');
             fetchStatus();
           } catch (err) {
             toast.error('Payment verification failed. Contact support.');
@@ -120,7 +120,7 @@ export default function SubscriptionPage() {
       {/* Header */}
       <div className="app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <div style={{ fontSize: '18px', fontWeight: '900' }}>🚀 Antigravity</div>
+          <div style={{ fontSize: '18px', fontWeight: '900' }}>🚀 KroEasy</div>
           <div style={{ fontSize: '11px', opacity: 0.7 }}>Subscription Plans</div>
         </div>
         <button
@@ -255,11 +255,11 @@ export default function SubscriptionPage() {
         {/* USP comparison */}
         <div style={{ background: '#F8FAFC', border: '1.5px solid #E2E8F0', borderRadius: '16px', padding: '16px', marginBottom: '16px' }}>
           <div style={{ fontSize: '14px', fontWeight: '800', marginBottom: '12px', color: '#1E293B' }}>
-            🆚 Antigravity vs Others
+            🆚 KroEasy vs Others
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', fontSize: '11px', fontWeight: '700', textAlign: 'center', marginBottom: '8px', color: '#64748B' }}>
             <div>Feature</div>
-            <div style={{ color: '#7C3AED' }}>Antigravity</div>
+            <div style={{ color: '#7C3AED' }}>KroEasy</div>
             <div style={{ color: '#6B7280' }}>Others</div>
           </div>
           {[

@@ -15,8 +15,8 @@ const paginate = (query) => {
 // GET /api/labours - public listing with filters + pagination
 router.get('/', async (req, res) => {
     try {
-        const { city, area, pincode, skills, availability } = req.query;
-        const filter = { isApproved: true };
+        const { city, area, pincode, skills } = req.query;
+        const filter = { isApproved: true, availability: true };  // only show online workers
         
         if (city) {
             filter.$or = [
@@ -45,7 +45,6 @@ router.get('/', async (req, res) => {
             filter.skills = { $in: skills.split(',').map(s => s.trim()) };
         }
 
-        if (availability !== undefined) filter.availability = availability === 'true';
 
         // ── Geo-filtering ──────────────────────────────────────────────────
         const { lat, lng, radius } = req.query;
@@ -222,11 +221,11 @@ router.patch('/profile/online-status', protect, authorize('labour'), async (req,
         const { isOnline } = req.body;
         const labour = await Labour.findOneAndUpdate(
             { userId: req.user._id },
-            { isOnline: !!isOnline },
+            { isOnline: !!isOnline, availability: !!isOnline },
             { new: true }
         );
         if (!labour) return res.status(404).json({ message: 'Labour profile not found' });
-        res.json({ ok: true, isOnline: labour.isOnline });
+        res.json({ ok: true, isOnline: labour.isOnline, availability: labour.availability });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }

@@ -8,7 +8,7 @@ const bookingSchema = new mongoose.Schema({
     status: { type: String, enum: ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'], default: 'pending', index: true },
     bookingType: { type: String, enum: ['direct', 'broadcast'], default: 'direct' },
     location: {
-        type: { type: String, enum: ['Point'], default: 'Point' },
+        type: { type: String, enum: ['Point'] },
         coordinates: { type: [Number] } // [longitude, latitude]
     },
     address: { type: String },
@@ -22,8 +22,8 @@ const bookingSchema = new mongoose.Schema({
     },
 }, { timestamps: true });
 
-// Geo-spatial index
-bookingSchema.index({ location: '2dsphere' });
+// Geo-spatial index — sparse so documents without coordinates are skipped
+bookingSchema.index({ location: '2dsphere' }, { sparse: true });
 
 // Compound index for provider dashboard query
 bookingSchema.index({ providerId: 1, createdAt: -1 });

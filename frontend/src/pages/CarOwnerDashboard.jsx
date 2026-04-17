@@ -49,6 +49,7 @@ export default function CarOwnerDashboard() {
   const [pwError, setPwError] = useState('');
   const [serviceCities, setServiceCities] = useState([]);
   const [savingCities, setSavingCities] = useState(false);
+  const [loadingScreen, setLoadingScreen] = useState(true);
   // ── Video state ──
   const [myVideos, setMyVideos] = useState([]);
   const [videoUrl, setVideoUrl] = useState('');
@@ -79,7 +80,7 @@ export default function CarOwnerDashboard() {
   useEffect(() => {
     fetchCars();
     fetchBookings();
-    fetchOwnerProfile();
+    fetchOwnerProfile().finally(() => setLoadingScreen(false));
     fetchViewStats();
   }, []);
 
@@ -283,6 +284,51 @@ export default function CarOwnerDashboard() {
     });
     setShowAddForm(true);
   };
+
+  if (loadingScreen)
+    return (
+      <div style={{
+        position: 'fixed', inset: 0, zIndex: 9999,
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+        background: 'linear-gradient(165deg, #1C0A00 0%, #4A1500 40%, #C2410C 100%)'
+      }}>
+        {/* KroEasy Car Owner Icon */}
+        <svg width="88" height="88" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg"
+          style={{ animation: 'splash-bounce 1.2s ease-in-out', filter: 'drop-shadow(0 8px 24px rgba(249,115,22,0.5))' }}>
+          <defs>
+            <linearGradient id="co-bg" x1="0" y1="0" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#F97316"/>
+              <stop offset="100%" stopColor="#C2410C"/>
+            </linearGradient>
+          </defs>
+          <rect width="88" height="88" rx="22" fill="url(#co-bg)"/>
+          {/* Car body */}
+          <rect x="14" y="42" width="60" height="22" rx="5" fill="white" fillOpacity="0.95"/>
+          {/* Car roof */}
+          <path d="M24 42 L32 26 L56 26 L64 42 Z" fill="white" fillOpacity="0.85"/>
+          {/* Windows */}
+          <rect x="33" y="29" width="9" height="11" rx="2" fill="#F97316" fillOpacity="0.7"/>
+          <rect x="45" y="29" width="9" height="11" rx="2" fill="#F97316" fillOpacity="0.7"/>
+          {/* Wheels */}
+          <circle cx="27" cy="64" r="8" fill="#1C1917"/>
+          <circle cx="27" cy="64" r="4" fill="#F97316"/>
+          <circle cx="61" cy="64" r="8" fill="#1C1917"/>
+          <circle cx="61" cy="64" r="4" fill="#F97316"/>
+          {/* KroEasy K badge */}
+          <circle cx="63" cy="25" r="12" fill="#10B981"/>
+          <path d="M57 25L63 19L63 25L69 25" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+          <path d="M63 25L69 31" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+        </svg>
+        <div style={{ fontSize: '28px', fontWeight: '900', color: 'white', marginTop: '16px', letterSpacing: '-0.5px',
+          opacity: 0, animation: 'splash-fade-up 0.7s ease forwards 0.7s' }}>KroEasy</div>
+        <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.75)', marginTop: '4px',
+          opacity: 0, animation: 'splash-fade-up 0.7s ease forwards 1s' }}>Car Owner Dashboard</div>
+        <div style={{ marginTop: '28px', width: '36px', height: '36px',
+          border: '3px solid rgba(255,255,255,0.15)', borderTopColor: '#FED7AA',
+          borderRadius: '50%',
+          opacity: 0, animation: 'splash-spin 0.8s linear infinite, splash-fade-up 0.4s ease forwards 1.4s' }} />
+      </div>
+    );
 
   return (
     <div className="page-container" style={{ paddingBottom: "24px" }}>
@@ -1124,52 +1170,90 @@ export default function CarOwnerDashboard() {
             )}
           </div>
 
-          {/* 4b. Service Cities — always visible */}
+          {/* 4b. Service Cities — simplified single-step card */}
           {(() => {
             const toggleCity = (cityEn) => setServiceCities(prev => prev.includes(cityEn) ? prev.filter(c => c !== cityEn) : [...prev, cityEn]);
-            const saveCityArea = async () => {
+            const saveCities = async () => {
               setSavingCities(true);
               try {
                 await api.patch("/cars/owner-profile", { serviceCities });
                 setOwnerProfile(prev => prev ? { ...prev, serviceCities } : prev);
-                toast.success(lang === "hi" ? "सेवा क्षेत्र अपडेट हुआ! ✅" : "Service cities updated! ✅");
+                toast.success(lang === "hi" ? "✅ शहर सेव हो गए!" : "✅ Cities saved!");
               } catch {
                 toast.error(lang === "hi" ? "अपडेट विफल" : "Update failed");
               } finally { setSavingCities(false); }
             };
             return (
               <div className="card" style={{ padding: "16px", marginBottom: "12px", background: "linear-gradient(135deg,#FFF7ED,#FFEDD5)", border: "1.5px solid #FED7AA" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-                  <span style={{ fontSize: "22px" }}>🌍</span>
+                {/* Header */}
+                <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
+                  <span style={{ fontSize: "26px" }}>📍</span>
                   <div>
-                    <div style={{ fontSize: "14px", fontWeight: "800", color: "#C2410C" }}>{lang === "hi" ? "सेवा शहर चुनें (अनेक शहर)" : "Select Service Cities (Multiple)"}</div>
-                    <div style={{ fontSize: "11px", color: "#9A3412", marginTop: "1px" }}>{lang === "hi" ? "जिन शहरों में गाड़ी चलाते हैं सभी चुनें" : "Select all cities where you provide car service"}</div>
+                    <div style={{ fontSize: "15px", fontWeight: "800", color: "#C2410C" }}>
+                      {lang === "hi" ? "अपने सेवा शहर चुनें" : "Select Your Service Cities"}
+                    </div>
+                    <div style={{ fontSize: "12px", color: "#9A3412", marginTop: "2px" }}>
+                      {lang === "hi" ? "जिन शहरों में गाड़ी चलाते हैं उन्हें टैप करें, फिर Save करें" : "Tap the cities you drive in, then tap Save"}
+                    </div>
                   </div>
                 </div>
-                <div style={{ background: "rgba(255,255,255,0.75)", border: "1px solid #FED7AA", borderRadius: "8px", padding: "10px 12px", marginBottom: "12px" }}>
-                  <div style={{ fontSize: "12px", color: "#9A3412", fontWeight: "600", lineHeight: "1.6" }}>
-                    💡 {lang === "hi" ? "जितने ज़्यादा शहर चुनेंगे, उतनी ज़्यादा गाड़ी बुकिंग मिलेगी! नीचे शहर टैप करें और Save करें।" : "More cities = more bookings! Tap cities below and hit Save."}
+
+                {/* Step indicator */}
+                <div style={{ display: "flex", gap: "8px", marginBottom: "14px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "white", borderRadius: "20px", padding: "5px 12px", border: "1.5px solid #FED7AA" }}>
+                    <span style={{ width: "20px", height: "20px", borderRadius: "50%", background: "#C2410C", color: "white", fontSize: "11px", fontWeight: "800", display: "flex", alignItems: "center", justifyContent: "center" }}>1</span>
+                    <span style={{ fontSize: "12px", fontWeight: "700", color: "#C2410C" }}>{lang === "hi" ? "शहर चुनें" : "Pick cities"}</span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "white", borderRadius: "20px", padding: "5px 12px", border: "1.5px solid #FED7AA" }}>
+                    <span style={{ width: "20px", height: "20px", borderRadius: "50%", background: "#C2410C", color: "white", fontSize: "11px", fontWeight: "800", display: "flex", alignItems: "center", justifyContent: "center" }}>2</span>
+                    <span style={{ fontSize: "12px", fontWeight: "700", color: "#C2410C" }}>{lang === "hi" ? "Save दबाएं" : "Press Save"}</span>
                   </div>
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
+
+                {/* City buttons */}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "6px" }}>
                   {availableLocations.map((c) => {
                     const selected = serviceCities.includes(c.city);
                     return (
                       <button key={c._id} type="button" onClick={() => toggleCity(c.city)}
-                        style={{ padding: "8px 16px", borderRadius: "20px", fontSize: "13px", fontWeight: "700", border: `2px solid ${selected ? "#C2410C" : "#FED7AA"}`, background: selected ? "#C2410C" : "white", color: selected ? "white" : "#9A3412", cursor: "pointer", transition: "all 0.15s", boxShadow: selected ? "0 2px 8px rgba(194,65,12,0.25)" : "none" }}>
-                        {lang === "hi" ? (c.nameHi || c.city) : c.city} {selected ? "✓" : "+"}
+                        style={{
+                          padding: "10px 18px", borderRadius: "25px", fontSize: "14px", fontWeight: "700",
+                          border: `2.5px solid ${selected ? "#C2410C" : "#FED7AA"}`,
+                          background: selected ? "#C2410C" : "white",
+                          color: selected ? "white" : "#9A3412",
+                          cursor: "pointer", transition: "all 0.15s",
+                          boxShadow: selected ? "0 3px 10px rgba(194,65,12,0.3)" : "none"
+                        }}>
+                        {selected ? "✅ " : ""}{lang === "hi" ? (c.nameHi || c.city) : c.city}
                       </button>
                     );
                   })}
                 </div>
-                {serviceCities.length > 0 && (
-                  <div style={{ fontSize: "12px", color: "#9A3412", fontWeight: "600", marginBottom: "10px" }}>
-                    ✅ {serviceCities.length} {lang === "hi" ? "शहर चुने गए" : "cities selected"}: {serviceCities.join(", ")}
+
+                {/* Selected count */}
+                {serviceCities.length > 0 ? (
+                  <div style={{ fontSize: "12px", color: "#9A3412", fontWeight: "600", marginTop: "10px", marginBottom: "12px", background: "rgba(255,255,255,0.7)", borderRadius: "8px", padding: "8px 12px" }}>
+                    ✅ {lang === "hi" ? `${serviceCities.length} शहर चुने: ` : `${serviceCities.length} selected: `}
+                    <strong>{serviceCities.join(", ")}</strong>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: "12px", color: "#EA580C", fontWeight: "600", marginTop: "10px", marginBottom: "12px", background: "rgba(255,255,255,0.6)", borderRadius: "8px", padding: "8px 12px", textAlign: "center" }}>
+                    👆 {lang === "hi" ? "ऊपर से कोई शहर टैप करें" : "Tap a city above to select it"}
                   </div>
                 )}
-                <button onClick={saveCityArea} disabled={savingCities}
-                  style={{ width: "100%", padding: "11px", borderRadius: "10px", border: "none", background: savingCities ? "#FDBA74" : "#C2410C", color: "white", fontSize: "14px", fontWeight: "800", cursor: "pointer" }}>
-                  {savingCities ? (lang === "hi" ? "सेव हो रहा है..." : "Saving...") : (lang === "hi" ? "सेवा क्षेत्र अपडेट करें" : "💾 Save Service Cities")}
+
+                {/* Single Save button */}
+                <button onClick={saveCities} disabled={savingCities || serviceCities.length === 0}
+                  style={{
+                    width: "100%", padding: "13px", borderRadius: "12px", border: "none",
+                    background: serviceCities.length === 0 ? "#CBD5E1" : (savingCities ? "#FDBA74" : "#C2410C"),
+                    color: "white", fontSize: "15px", fontWeight: "800",
+                    cursor: serviceCities.length === 0 ? "not-allowed" : "pointer",
+                    transition: "all 0.2s"
+                  }}>
+                  {savingCities
+                    ? (lang === "hi" ? "⏳ सेव हो रहा है..." : "⏳ Saving...")
+                    : (lang === "hi" ? "💾 शहर सेव करें" : "💾 Save Cities")}
                 </button>
               </div>
             );

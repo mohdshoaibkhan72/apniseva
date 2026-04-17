@@ -757,6 +757,15 @@ router.get('/locations', protect, authorize('admin'), async (req, res) => {
     }
 });
 
+// Helper: normalize areas to [{name, isActive}] objects
+function normalizeAreas(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(a => {
+        if (typeof a === 'string') return { name: a.trim(), isActive: true };
+        return { name: (a.name || '').trim(), isActive: a.isActive !== false };
+    }).filter(a => a.name);
+}
+
 // POST /api/admin/locations - add new location
 router.post('/locations', protect, authorize('admin'), async (req, res) => {
     try {
@@ -766,7 +775,7 @@ router.post('/locations', protect, authorize('admin'), async (req, res) => {
             city, 
             nameHi,
             pincode, 
-            areas: areas || [], 
+            areas: normalizeAreas(areas),
             location: geoLoc,
             serviceRadius: serviceRadius || 10,
             isActive: isActive !== undefined ? isActive : true,
@@ -781,7 +790,12 @@ router.post('/locations', protect, authorize('admin'), async (req, res) => {
 // PUT /api/admin/locations/:id - update location
 router.put('/locations/:id', protect, authorize('admin'), async (req, res) => {
     try {
-        const location = await Location.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const body = { ...req.body };
+        // Normalize areas if provided
+        if (body.areas !== undefined) {
+            body.areas = normalizeAreas(body.areas);
+        }
+        const location = await Location.findByIdAndUpdate(req.params.id, body, { new: true });
         if (!location) return res.status(404).json({ message: 'Location not found' });
         res.json(location);
     } catch (err) {
@@ -859,8 +873,89 @@ router.patch('/locations/:id/toggle', protect, authorize('admin'), async (req, r
         await location.save();
         res.json(location);
     } catch (err) {
+        res.status(err.status || 500).json({ message: err.message });
+    }
+});
+
+// ─── Area Management Routes ─────────────────────────────────────────────────
+
+// POST /api/admin/locations/:id/areas — add a new area to a city
+router.post('/locations/:id/areas', protect, authorize('admin'), async (req, res) => {
+    try {
+        const { name } = req.body;
+        if (!name || !name.trim()) {
+            return res.status(400).json({ message: 'Area name is required' });
+        }
+        const location = await Location.findById(req.params.id);
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+
+        // Prevent duplicate area names (case-insensitive)
+        const exists = location.areas.some(a => {
+            const aName = typeof a === 'string' ? a : a.name;
+            return aName.toLowerCase() === name.trim().toLowerCase();
+        });
+        if (exists) return res.status(409).json({ message: 'Area already exists' });
+
+        location.areas.push({ name: name.trim(), isActive: true });
+        await location.save();
+        res.json(location);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// PATCH /api/admin/locations/:id/areas/:areaName/toggle — toggle specific area ON/OFF
+router.patch('/locations/:id/areas/:areaName/toggle', protect, authorize('admin'), async (req, res) => {
+    try {
+        const location = await Location.findById(req.params.id);
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+
+        // Find the area (support both string and object)
+        const idx = location.areas.findIndex(a => {
+            const aName = typeof a === 'string' ? a : a.name;
+            return aName.toLowerCase() === decodeURIComponent(req.params.areaName).toLowerCase();
+        });
+        if (idx === -1) return res.status(404).json({ message: 'Area not found' });
+
+        // Normalize string areas to objects on first toggle
+        if (typeof location.areas[idx] === 'string') {
+            location.areas[idx] = { name: location.areas[idx], isActive: false };
+        } else {
+            location.areas[idx].isActive = !location.areas[idx].isActive;
+        }
+
+        location.markModified('areas');
+        await location.save();
+        res.json(location);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// DELETE /api/admin/locations/:id/areas/:areaName — remove an area from a city
+router.delete('/locations/:id/areas/:areaName', protect, authorize('admin'), async (req, res) => {
+    try {
+        const location = await Location.findById(req.params.id);
+        if (!location) return res.status(404).json({ message: 'Location not found' });
+
+        const targetName = decodeURIComponent(req.params.areaName).toLowerCase();
+        const before = location.areas.length;
+        location.areas = location.areas.filter(a => {
+            const aName = typeof a === 'string' ? a : a.name;
+            return aName.toLowerCase() !== targetName;
+        });
+
+        if (location.areas.length === before) {
+            return res.status(404).json({ message: 'Area not found' });
+        }
+
+        location.markModified('areas');
+        await location.save();
+        res.json(location);
+    } catch (err) {
         res.status(500).json({ message: err.message });
     }
 });
 
 module.exports = router;
+

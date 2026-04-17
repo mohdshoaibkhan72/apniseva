@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import api from '../api';
 import toast from 'react-hot-toast';
-import MapPicker from '../components/MapPicker';
 
 
 
@@ -23,9 +22,6 @@ export default function RegisterPage() {
   const [error, setError] = useState('');
   const [customSkill, setCustomSkill] = useState('');
   const [showCustomInput, setShowCustomInput] = useState(false);
-  const [workRadius, setWorkRadius] = useState(5);
-  const [selectedLocation, setSelectedLocation] = useState({ lat: 28.6139, lng: 77.2090 });
-  const [useLiveLocation, setUseLiveLocation] = useState(false);
   const { login } = useAuth();
   const [locations, setLocations] = useState([]);
   const { t, lang } = useLanguage();
@@ -69,25 +65,6 @@ export default function RegisterPage() {
     });
   };
 
-  const handleLiveLocation = () => {
-    if (!navigator.geolocation) {
-      toast.error('Geolocation not supported by your browser');
-      return;
-    }
-    setUseLiveLocation(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const newLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setSelectedLocation(newLoc);
-        setUseLiveLocation(false);
-        toast.success('Live location detected!');
-      },
-      (err) => {
-        toast.error('Could not get live location');
-        setUseLiveLocation(false);
-      }
-    );
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -123,15 +100,10 @@ export default function RegisterPage() {
         payload.serviceCities = serviceCities;
       }
 
-      if (selectedRole === 'labour' || selectedRole === 'carowner') {
-        payload.latitude = selectedLocation.lat;
-        payload.longitude = selectedLocation.lng;
-        payload.workRadius = workRadius;
-      }
 
       const { data } = await api.post('/auth/register', payload);
       login(data);
-      toast.success(`Antigravity par swagat hai, ${data.name}! 🎉`);
+      toast.success(`KroEasy par swagat hai, ${data.name}! 🎉`);
       const paths = { user: '/dashboard', labour: '/labour-dashboard', carowner: '/carowner-dashboard' };
       navigate(paths[data.role] || '/');
     } catch (err) {
@@ -146,7 +118,7 @@ export default function RegisterPage() {
       {/* Header — light theme */}
       <div className="app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Link to="/" style={{ textDecoration: 'none' }}>
-          <div style={{ fontSize: '20px', fontWeight: '900', color: '#0F172A', letterSpacing: '-0.5px' }}>🚀 Antigravity</div>
+          <div style={{ fontSize: '20px', fontWeight: '900', color: '#0F172A', letterSpacing: '-0.5px' }}>🚀 KroEasy</div>
           <div style={{ fontSize: '11px', color: '#94A3B8', fontWeight: '500' }}>{t('registerTitle')}</div>
         </Link>
         <Link to="/login" style={{ textDecoration: 'none', padding: '7px 14px', background: '#EEF2FF', border: '1.5px solid #C7D2FE', color: '#4338CA', borderRadius: '10px', fontSize: '12px', fontWeight: '700' }}>
@@ -283,59 +255,6 @@ export default function RegisterPage() {
             </div>
           )}
 
-          {/* Location Setup for Providers */}
-          {(selectedRole === 'labour' || selectedRole === 'carowner') && (
-            <div style={{ background: '#F8FAFC', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                <span style={{ fontSize: '20px' }}>📍</span>
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: '800', color: '#1E293B' }}>
-                    {lang === 'hi' ? 'कार्य क्षेत्र सेटअप करें' : 'Setup Work Area'}
-                  </div>
-                  <div style={{ fontSize: '11px', color: '#64748B' }}>
-                    {lang === 'hi' ? 'अपना केंद्र चुनें और कार्य दायरा तय करें' : 'Set your center and service radius'}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                <button
-                  type="button"
-                  onClick={handleLiveLocation}
-                  disabled={useLiveLocation}
-                  style={{
-                    flex: 1, padding: '10px', borderRadius: '8px', fontSize: '12px', fontWeight: '700',
-                    background: '#1E3A8A', color: 'white', border: 'none', cursor: 'pointer'
-                  }}
-                >
-                  {useLiveLocation ? 'Detecting...' : (lang === 'hi' ? '📍 लाइव लोकेशन लें' : '📍 Use Live Location')}
-                </button>
-              </div>
-
-              <MapPicker
-                center={selectedLocation}
-                onLocationSelect={setSelectedLocation}
-                radius={workRadius}
-                showRadius={true}
-              />
-
-              <div style={{ marginTop: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '13px', fontWeight: '600' }}>{lang === 'hi' ? 'कार्य दायरा (Radius)' : 'Work Radius'}</label>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#1E3A8A' }}>{workRadius} KM</span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="50"
-                  step="1"
-                  value={workRadius}
-                  onChange={(e) => setWorkRadius(parseInt(e.target.value))}
-                  style={{ width: '100%', height: '6px', borderRadius: '5px', background: '#CBD5E1', accentColor: '#1E3A8A' }}
-                />
-              </div>
-            </div>
-          )}
 
           {/* Labour-specific fields */}
           {selectedRole === 'labour' && (

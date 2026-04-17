@@ -149,7 +149,23 @@ router.patch('/:id', protect, authorize('carowner'), async (req, res) => {
     }
 });
 
-// GET /api/car/:id/reviews - public reviews for a car
+// GET /api/cars/:id - get a single car by ID (for car profile page)
+router.get('/:id', async (req, res) => {
+    try {
+        const car = await Car.findById(req.params.id)
+            .populate({ path: 'ownerId', populate: { path: 'userId', select: 'name phone city avatar' } });
+        if (!car) return res.status(404).json({ message: 'Car not found' });
+        // Record a profile view (fire-and-forget)
+        if (car.ownerId) {
+            CarOwner.findByIdAndUpdate(car.ownerId._id || car.ownerId, { $push: { profileViews: { date: new Date() } } }).catch(() => {});
+        }
+        res.json(car);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+});
+
+// GET /api/cars/:id/reviews - public reviews for a car
 router.get('/:id/reviews', async (req, res) => {
     try {
         const Booking = require('../models/Booking');

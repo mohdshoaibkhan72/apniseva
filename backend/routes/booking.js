@@ -152,7 +152,7 @@ router.patch('/:id/status', protect, async (req, res) => {
         }
 
         const [booking, profile] = await Promise.all([
-            Booking.findById(req.params.id),
+            Booking.findById(req.params.id).lean(),
             profileQuery,
         ]);
 
@@ -161,8 +161,12 @@ router.patch('/:id/status', protect, async (req, res) => {
         const isProvider = profile && profile._id.toString() === booking.providerId.toString();
         if (!isProvider) return res.status(403).json({ message: 'Not authorized' });
 
-        booking.status = status;
-        await booking.save();
+        // Use $set to avoid re-triggering 2dsphere index on docs with partial location
+        const updated = await Booking.findByIdAndUpdate(
+            req.params.id,
+            { $set: { status } },
+            { new: true }
+        );
 
         // Notify the customer about the status change (fire-and-forget)
         const statusMessages = {
@@ -189,7 +193,7 @@ router.patch('/:id/status', protect, async (req, res) => {
             }
         }
 
-        res.json(booking);
+        res.json(updated);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -198,7 +202,7 @@ router.patch('/:id/status', protect, async (req, res) => {
 // PATCH /api/booking/:id/cancel - user cancels their own pending booking
 router.patch('/:id/cancel', protect, async (req, res) => {
     try {
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).lean();
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
         if (booking.userId.toString() !== req.user._id.toString()) {
             return res.status(403).json({ message: 'Not authorized' });
@@ -206,9 +210,13 @@ router.patch('/:id/cancel', protect, async (req, res) => {
         if (booking.status !== 'pending') {
             return res.status(400).json({ message: 'Only pending bookings can be cancelled' });
         }
-        booking.status = 'cancelled';
-        await booking.save();
-        res.json(booking);
+        // Use $set to avoid re-triggering 2dsphere index on docs with partial location
+        const updated = await Booking.findByIdAndUpdate(
+            req.params.id,
+            { $set: { status: 'cancelled' } },
+            { new: true }
+        );
+        res.json(updated);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -222,7 +230,7 @@ router.post('/:id/review', protect, async (req, res) => {
             return res.status(400).json({ message: 'Rating must be between 1 and 5' });
         }
 
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).lean();
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
         if (booking.userId.toString() !== req.user._id.toString()) {
             return res.status(403).json({ message: 'Not authorized' });
@@ -234,8 +242,12 @@ router.post('/:id/review', protect, async (req, res) => {
             return res.status(400).json({ message: 'Already reviewed' });
         }
 
-        booking.review = { rating, comment, createdAt: new Date() };
-        await booking.save();
+        // Use $set to avoid re-triggering 2dsphere index on docs with partial location
+        const updated = await Booking.findByIdAndUpdate(
+            req.params.id,
+            { $set: { review: { rating, comment, createdAt: new Date() } } },
+            { new: true }
+        );
 
         // Update provider avg rating (fire-and-forget — don't block the response)
         if (booking.providerType === 'labour') {
@@ -269,7 +281,7 @@ router.post('/:id/review', protect, async (req, res) => {
                 .catch(() => { });
         }
 
-        res.json(booking);
+        res.json(updated);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -363,7 +375,7 @@ router.patch('/:id/accept-broadcast', protect, async (req, res) => {
         const labourProfile = await Labour.findOne({ userId: req.user._id });
         if (!labourProfile) return res.status(403).json({ message: 'Only workers can accept jobs' });
 
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).lean();
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
         if (booking.bookingType !== 'broadcast') {
             return res.status(400).json({ message: 'Not a broadcast booking' });
@@ -372,9 +384,12 @@ router.patch('/:id/accept-broadcast', protect, async (req, res) => {
             return res.status(400).json({ message: 'Job already taken or cancelled' });
         }
 
-        booking.providerId = labourProfile._id;
-        booking.status = 'confirmed';
-        await booking.save();
+        // Use $set to avoid re-triggering 2dsphere index on docs with partial location
+        const updated = await Booking.findByIdAndUpdate(
+            req.params.id,
+            { $set: { providerId: labourProfile._id, status: 'confirmed' } },
+            { new: true }
+        );
 
         // Notify user
         sendNotification(booking.userId, {
@@ -383,7 +398,7 @@ router.patch('/:id/accept-broadcast', protect, async (req, res) => {
             data: { type: 'booking_confirmed', bookingId: booking._id.toString() },
         }).catch(() => {});
 
-        res.json(booking);
+        res.json(updated);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
