@@ -6,14 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 
   <!-- ════ PRIMARY SEO ════════════════════════════════════════════════════ -->
-  <title>Antigravity – Book Electrician, Plumber, Beautician, AC Technician & Home Services Across India</title>
+  <title>KroEasy – Book Electrician, Plumber, Beautician, AC Technician & Home Services Across India</title>
   <meta name="description"
-    content="Antigravity – India's fastest growing home services marketplace. Book verified Electricians, Plumbers, Beauticians, AC Technicians, Carpenters, Masons & more in your city. No commission, subscription-based platform." />
+    content="KroEasy – India's fastest growing home services marketplace. Book verified Electricians, Plumbers, Beauticians, AC Technicians, Carpenters, Masons & more in your city. No commission, subscription-based platform." />
   <meta name="keywords"
-    content="home services india, electrician near me, plumber near me, beautician near me, ac technician, carpenter, mason, antigravity, book service worker india, service marketplace india, home repair india, handyman india" />
+    content="home services india, electrician near me, plumber near me, beautician near me, ac technician, carpenter, mason, KroEasy, book service worker india, service marketplace india, home repair india, handyman india" />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-  <meta name="author" content="Antigravity" />
-  <link rel="canonical" href="https://antigravity.in/" />
+  <meta name="author" content="KroEasy" />
+  <link rel="canonical" href="https://KroEasy.in/" />
 
   <!-- ════ GEO TARGETING (national) ══════════════════════════════════════ -->
   <meta name="geo.region" content="IN" />
@@ -47,7 +47,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Antigravity" />
+  <meta name="apple-mobile-web-app-title" content="KroEasy" />
   <link rel="apple-touch-icon" href="/pwa-192x192.png" />
 
   <!-- ════ SITEMAP REFERENCE ════════════════════════════════════════════════ -->
@@ -228,8 +228,10 @@
     }
 
     #splash-logo {
-      font-size: 52px;
+      width: 88px;
+      height: 88px;
       animation: splash-bounce 1.3s ease-in-out;
+      filter: drop-shadow(0 8px 24px rgba(124,58,237,0.55));
     }
 
     #splash-name {
@@ -301,8 +303,33 @@
 <body>
   <!-- Splash screen — shows instantly before React loads -->
   <div id="splash-screen">
-    <div id="splash-logo">🚀</div>
-    <div id="splash-name">Antigravity</div>
+    <!-- KroEasy branded icon -->
+    <svg id="splash-logo" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="KroEasy Logo">
+      <defs>
+        <linearGradient id="bg-grad" x1="0" y1="0" x2="88" y2="88" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#7C3AED"/>
+          <stop offset="100%" stop-color="#4F1DAC"/>
+        </linearGradient>
+        <linearGradient id="bolt-grad" x1="28" y1="10" x2="60" y2="78" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FBBF24"/>
+          <stop offset="100%" stop-color="#F97316"/>
+        </linearGradient>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+          <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <!-- rounded square background -->
+      <rect width="88" height="88" rx="22" fill="url(#bg-grad)"/>
+      <!-- house outline (home services) -->
+      <path d="M44 18 L20 38 L20 70 L36 70 L36 52 L52 52 L52 70 L68 70 L68 38 Z" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.5" stroke-linejoin="round"/>
+      <!-- lightning bolt (quick service) -->
+      <path d="M50 16 L34 46 L44 46 L38 72 L58 38 L47 38 Z" fill="url(#bolt-grad)" filter="url(#glow)" stroke="rgba(255,255,255,0.3)" stroke-width="0.8"/>
+      <!-- tick mark at bottom right -->
+      <circle cx="63" cy="63" r="12" fill="#10B981"/>
+      <path d="M57 63 L61 67 L69 58" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <div id="splash-name">KroEasy</div>
     <div id="splash-tagline">Apka Ghar, Hamare Experts</div>
     <div id="splash-loader"></div>
   </div>
@@ -310,7 +337,7 @@
   <!-- SEO-friendly noscript fallback for crawlers that don't run JavaScript -->
   <noscript>
     <div style="font-family:sans-serif;max-width:600px;margin:40px auto;padding:20px;line-height:1.8">
-      <h1>Antigravity – India's Home Services Marketplace</h1>
+      <h1>KroEasy – India's Home Services Marketplace</h1>
       <p>Book verified <strong>Electricians</strong>, <strong>Plumbers</strong>,
         <strong>Beauticians</strong>, <strong>AC Technicians</strong>,
         <strong>Carpenters</strong>, <strong>Masons</strong> and more near you.
@@ -327,21 +354,15 @@
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
   <script>
-    // Skip splash on repeat visits within the same session
+    // Always show splash screen on every page load
     (function () {
       var splash = document.getElementById('splash-screen');
       if (!splash) return;
-      if (sessionStorage.getItem('_ag_visited')) {
-        // Already visited this session — hide splash immediately, no animation
-        splash.style.display = 'none';
-      } else {
-        sessionStorage.setItem('_ag_visited', '1');
-        // Normal first-visit animation — hide after 2.2s
-        setTimeout(function () {
-          splash.classList.add('hide');
-          setTimeout(function () { splash.style.display = 'none'; }, 500);
-        }, 2200);
-      }
+      // Hide splash after 2.2s with fade-out transition
+      setTimeout(function () {
+        splash.classList.add('hide');
+        setTimeout(function () { splash.style.display = 'none'; }, 500);
+      }, 2200);
     })();
   </script>
 </body>

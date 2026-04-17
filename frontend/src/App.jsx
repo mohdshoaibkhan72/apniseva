@@ -31,7 +31,7 @@ const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const ReelsPage = lazy(() => import("./pages/ReelsPage"));
 const WorkerProfile = lazy(() => import("./pages/WorkerProfile"));
-const SubscriptionPage = lazy(() => import("./pages/SubscriptionPage"));
+
 
 const PageLoader = () => (
   <div
@@ -75,54 +75,50 @@ const AppRoutes = () => {
   useEffect(() => {
     const routeMeta = {
       "/": {
-        title: "Antigravity – Book Home Services Across India | Electrician, Plumber, Beautician & More",
+        title: "KroEasy – Book Home Services Across India | Electrician, Plumber, Beautician & More",
         description:
-          "Antigravity connects you with verified local service workers. Book Electricians, Plumbers, Beauticians, AC Technicians & more in your city. No commission model.",
+          "KroEasy connects you with verified local service workers. Book Electricians, Plumbers, Beauticians, AC Technicians & more in your city. No commission model.",
       },
       "/about": {
-        title: "About Antigravity – India's No-Commission Home Services Marketplace",
+        title: "About KroEasy – India's No-Commission Home Services Marketplace",
         description:
-          "Learn about Antigravity – the subscription-based home services platform built for PAN India expansion.",
+          "Learn about KroEasy – the subscription-based home services platform built for PAN India expansion.",
       },
       "/terms": {
-        title: "Antigravity Terms & Conditions",
+        title: "KroEasy Terms & Conditions",
         description:
-          "Terms and conditions for the Antigravity home services marketplace.",
+          "Terms and conditions for the KroEasy home services marketplace.",
       },
       "/privacy": {
-        title: "Antigravity Privacy Policy",
+        title: "KroEasy Privacy Policy",
         description:
-          "Privacy policy for Antigravity platform users and service providers.",
+          "Privacy policy for KroEasy platform users and service providers.",
       },
       "/support": {
-        title: "Antigravity Support",
+        title: "KroEasy Support",
         description:
-          "Contact and support page for Antigravity users and service providers.",
+          "Contact and support page for KroEasy users and service providers.",
       },
       "/services": {
         title:
-          "Browse Services – Antigravity | Book Local Electricians, Plumbers & More",
+          "Browse Services – KroEasy | Book Local Electricians, Plumbers & More",
         description:
-          "Browse and book verified local service professionals near you on Antigravity.",
+          "Browse and book verified local service professionals near you on KroEasy.",
       },
       "/booking-success": {
-        title: "Booking Confirmed | Antigravity",
-        description: "Your service booking was successful on Antigravity.",
+        title: "Booking Confirmed | KroEasy",
+        description: "Your service booking was successful on KroEasy.",
       },
-      "/subscription": {
-        title: "Antigravity Subscription – ₹499/month | 3 Months Free Trial",
-        description:
-          "Subscribe to Antigravity for ₹499/month after your free 3-month trial. Get unlimited job access. No commission ever.",
-      },
+
     };
 
     const meta = routeMeta[location.pathname] || {
-      title: "Antigravity – Home Services Marketplace India",
+      title: "KroEasy – Home Services Marketplace India",
       description:
-        "Antigravity – Book verified home service workers near you across India.",
+        "KroEasy – Book verified home service workers near you across India.",
     };
 
-    const canonicalHref = `https://antigravity.in${location.pathname === "/" ? "/" : location.pathname}`;
+    const canonicalHref = `https://kroeasy.in${location.pathname === "/" ? "/" : location.pathname}`;
     let canonicalLink = document.querySelector('link[rel="canonical"]');
     if (!canonicalLink) {
       canonicalLink = document.createElement("link");
@@ -142,7 +138,7 @@ const AppRoutes = () => {
 
     return () => {
       if (canonicalLink)
-        canonicalLink.href = previousCanonical || "https://antigravity.in/";
+        canonicalLink.href = previousCanonical || "https://kroeasy.in/";
       if (metaDesc && previousDesc != null)
         metaDesc.setAttribute("content", previousDesc);
     };
@@ -220,14 +216,7 @@ const AppRoutes = () => {
       <Route path="/about" element={<AboutPage />} />
       <Route path="/reels" element={<ReelsPage />} />
       <Route path="/profile/:type/:id" element={<WorkerProfile />} />
-      <Route
-        path="/subscription"
-        element={
-          <ProtectedRoute roles={["labour"]}>
-            <SubscriptionPage />
-          </ProtectedRoute>
-        }
-      />
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

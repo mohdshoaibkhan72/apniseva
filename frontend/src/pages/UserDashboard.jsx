@@ -9,7 +9,7 @@ import BottomNav from '../components/BottomNav';
 import LabourCard from '../components/LabourCard';
 import CarCard from '../components/CarCard';
 import CityModal, { STORAGE_KEY as CITY_KEY } from '../components/CityModal';
-import MapPicker from '../components/MapPicker';
+
 
 // Hindi labels for city filter pills
 // Dynamic city labels will be built from backend data
@@ -78,40 +78,6 @@ function ReviewModal({ booking, onClose, onSubmit }) {
   );
 }
 
-const MAP_LIBRARIES = ['places'];
-
-function WorkersMap({ workers, center }) {
-  const { isLoaded } = useJsApiLoader({
-    id: 'google-map-script',
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
-    libraries: MAP_LIBRARIES
-  });
-
-  return isLoaded ? (
-    <GoogleMap
-      mapContainerStyle={{ width: '100%', height: '400px', borderRadius: '16px' }}
-      center={center || { lat: 28.6139, lng: 77.2090 }}
-      zoom={12}
-      options={{ disableDefaultUI: true, zoomControl: true }}
-    >
-      {workers.map(w => w.location?.coordinates && (
-        <Marker 
-          key={w._id} 
-          position={{ lat: w.location.coordinates[1], lng: w.location.coordinates[0] }} 
-          title={w.userId?.name}
-          icon={{
-            url: w.profileImage || "https://cdn-icons-png.flaticon.com/512/1077/1077012.png",
-            scaledSize: new window.google.maps.Size(30, 30),
-            origin: new window.google.maps.Point(0, 0),
-            anchor: new window.google.maps.Point(15, 15),
-          }}
-        />
-      ))}
-    </GoogleMap>
-  ) : <div style={{ height: '400px', background: '#F1F5F9', borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>Loading Map...</div>;
-}
-
-import { GoogleMap, useJsApiLoader, Marker } from '@react-google-maps/api';
 
 // ─── Enhanced Profile Tab ─────────────────────────────────────────────────────
 function ProfileTab({ user, onLogout, onTabChange, refreshUser }) {
@@ -484,20 +450,19 @@ export default function UserDashboard() {
   });
   const [reviewTarget, setReviewTarget] = useState(null);
   const [showCitySugg, setShowCitySugg] = useState(false);
-  const [showBroadcastForm, setShowBroadcastForm] = useState(false);
-  const [broadcastData, setBroadcastData] = useState({ 
-    serviceCategory: '', 
-    notes: '', 
-    address: '', 
-    broadcastRadius: 5,
-    location: { lat: 28.6139, lng: 77.2090 }
-  });
-  const [broadcastLoading, setBroadcastLoading] = useState(false);
-  const [showMapView, setShowMapView] = useState(false);
-  const [userLocation, setUserLocation] = useState(null);
   const [activeArea, setActiveArea] = useState('All');
   const [availableLocations, setAvailableLocations] = useState([]);
   const skipNextServicesFetch = useRef(false);
+
+  // Derive the list of active areas for the currently selected city
+  const activeAreas = (() => {
+    if (!filters.city) return [];
+    const loc = availableLocations.find(l => l.city === filters.city);
+    if (!loc || !loc.areas?.length) return [];
+    return loc.areas
+      .filter(a => (typeof a === 'string') || a.isActive !== false)
+      .map(a => typeof a === 'string' ? a : a.name);
+  })();
 
   useEffect(() => {
     (async () => {
@@ -507,6 +472,12 @@ export default function UserDashboard() {
       } catch (err) { console.error('Failed to load locations', err); }
     })();
   }, []);
+
+  // Reset area filter when city changes
+  useEffect(() => {
+    setActiveArea('All');
+  }, [filters.city]);
+
 
   useEffect(() => {
     if (location.state?.openTab) {
@@ -646,31 +617,8 @@ export default function UserDashboard() {
     window.open(`tel:${phone}`, '_self');
   };
 
-  const handleBroadcastSubmit = async (e) => {
-    e.preventDefault();
-    if (!user) { navigate('/login'); return; }
-    if (!broadcastData.serviceCategory) { toast.error('Please select a service'); return; }
-    
-    setBroadcastLoading(true);
-    try {
-      await api.post('/booking/broadcast', {
-        serviceCategory: broadcastData.serviceCategory,
-        notes: broadcastData.notes,
-        address: broadcastData.address,
-        latitude: broadcastData.location.lat,
-        longitude: broadcastData.location.lng,
-        broadcastRadius: broadcastData.broadcastRadius,
-      });
-      toast.success('📢 Job Broadcasted! Nearby workers have been notified.');
-      setShowBroadcastForm(false);
-      setActiveTab('bookings');
-      fetchBookings();
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Broadcast failed');
-    } finally {
-      setBroadcastLoading(true);
-    }
-  };
+
+
 
   const handleCancelBooking = async (bookingId) => {
     if (!window.confirm(t('cancelBookingConfirm'))) return;
@@ -720,14 +668,6 @@ export default function UserDashboard() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          {activeTab === 'services' && (
-             <button 
-                onClick={() => setShowMapView(!showMapView)}
-                style={{ width: '33px', height: '33px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F1F5F9', border: '1.5px solid #E2E8F0', color: showMapView ? '#1E3A8A' : '#374151', borderRadius: '10px', cursor: 'pointer', fontSize: '16px' }}
-             >
-                {showMapView ? '📋' : '🗺️'}
-             </button>
-          )}
           {/* Language toggle */}
           <button
             onClick={() => switchLang(lang === 'en' ? 'hi' : 'en')}
@@ -766,153 +706,7 @@ export default function UserDashboard() {
       {/* Services Tab */}
       {activeTab === "services" && (
         <div>
-          {/* Broadcast Section */}
-          <div style={{ margin: '16px', padding: '16px', borderRadius: '15px', background: 'linear-gradient(135deg, #10B981, #059669)', color: 'white' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h3 style={{ fontSize: '16px', fontWeight: '800' }}>📢 {t('broadcastJobTitle') || 'Need Help Fast?'}</h3>
-                <p style={{ fontSize: '11px', opacity: 0.9 }}>{t('broadcastJobSub') || 'Post a job and get responses from nearby workers.'}</p>
-              </div>
-              <button 
-                onClick={() => setShowBroadcastForm(v => !v)}
-                style={{ padding: '8px 16px', borderRadius: '10px', background: 'white', color: '#059669', border: 'none', fontWeight: '800', fontSize: '12px', cursor: 'pointer' }}
-              >
-                {showBroadcastForm ? 'Close' : 'Post Now'}
-              </button>
-            </div>
 
-            {showBroadcastForm && (
-              <form onSubmit={handleBroadcastSubmit} style={{ marginTop: '16px', background: 'white', padding: '16px', borderRadius: '12px', color: '#1E293B', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Service Required</label>
-                  <select 
-                    className="input-field" 
-                    value={broadcastData.serviceCategory} 
-                    onChange={e => setBroadcastData(prev => ({ ...prev, serviceCategory: e.target.value }))}
-                    style={{ fontSize: '13px' }}
-                  >
-                    <option value="">Select Service</option>
-                    {['Electrician', 'Plumber', 'Carpenter', 'Mason', 'Beautician', 'AC Technician', 'Mehndi Artist', 'Helper'].map(s => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Service Location (Map)</label>
-                  <MapPicker 
-                    center={broadcastData.location} 
-                    onLocationSelect={(loc) => setBroadcastData(prev => ({ ...prev, location: loc }))} 
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Full Address</label>
-                  <input 
-                    className="input-field" 
-                    placeholder="House No, Street, Landmark" 
-                    value={broadcastData.address}
-                    onChange={e => setBroadcastData(prev => ({ ...prev, address: e.target.value }))}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', marginBottom: '4px', display: 'block' }}>Job Details (Notes)</label>
-                  <textarea 
-                    className="input-field" 
-                    rows={2} 
-                    placeholder="Describe the problem..." 
-                    value={broadcastData.notes}
-                    onChange={e => setBroadcastData(prev => ({ ...prev, notes: e.target.value }))}
-                  />
-                </div>
-
-                <button 
-                  type="submit" 
-                  className="btn-primary" 
-                  disabled={broadcastLoading}
-                  style={{ background: '#059669', border: 'none', padding: '12px' }}
-                >
-                  {broadcastLoading ? 'Posting...' : '🚀 Broadcast Job'}
-                </button>
-              </form>
-            )}
-          </div>
-
-          {/* Recent Videos Banner / Entry */}
-          <div
-            onClick={() => navigate("/reels")}
-            style={{
-              margin: "16px",
-              padding: "20px",
-              background: "linear-gradient(135deg, #1E3A8A, #2563EB)",
-              borderRadius: "20px",
-              color: "white",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              cursor: "pointer",
-              boxShadow: "0 10px 25px rgba(30, 58, 138, 0.3)",
-              position: "relative",
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                position: "absolute",
-                right: "-20px",
-                top: "-10px",
-                fontSize: "100px",
-                opacity: 0.1,
-                transform: "rotate(15deg)",
-              }}
-            >
-              🎬
-            </div>
-            <div style={{ position: "relative", zIndex: 1 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <span style={{ fontSize: "20px" }}>🎬</span>
-                <span
-                  style={{
-                    fontSize: "16px",
-                    fontWeight: "800",
-                    letterSpacing: "0.5px",
-                  }}
-                >
-                  Watch Worker Reels
-                </span>
-                <span
-                  style={{
-                    background: "#F97316",
-                    fontSize: "10px",
-                    padding: "2px 8px",
-                    borderRadius: "10px",
-                    fontWeight: "900",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  New
-                </span>
-              </div>
-              <p style={{ margin: "4px 0 0", fontSize: "12px", opacity: 0.85 }}>
-                See how our professionals work before you book.
-              </p>
-            </div>
-            <div
-              style={{
-                width: "36px",
-                height: "36px",
-                background: "rgba(255,255,255,0.2)",
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "18px",
-              }}
-            >
-              ›
-            </div>
-          </div>
           <div style={{ padding: '12px 16px 0', background: 'white', borderBottom: '1px solid #E2E8F0' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: '10px' }}>
               {[
@@ -959,25 +753,25 @@ export default function UserDashboard() {
               }}
             />
 
-            {/* Area Filter (Sub-locations) */}
-            {filters.city && availableLocations.find(l => l.city === filters.city)?.areas?.length > 0 && (
+            {/* Area Filter — only shows admin-enabled areas */}
+            {filters.city && activeAreas.length > 0 && (
               <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '10px', marginTop: '4px', scrollbarWidth: 'none' }}>
                 <button
                   onClick={() => setActiveArea('All')}
                   style={{
                     flexShrink: 0, padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
                     border: '1px solid #E2E8F0', background: activeArea === 'All' ? '#1E3A8A' : '#F8FAFC',
-                    color: activeArea === 'All' ? 'white' : '#64748B'
+                    color: activeArea === 'All' ? 'white' : '#64748B', cursor: 'pointer'
                   }}
                 >📍 All Areas</button>
-                {availableLocations.find(l => l.city === filters.city).areas.map(area => (
+                {activeAreas.map(area => (
                   <button
                     key={area}
                     onClick={() => setActiveArea(area)}
                     style={{
                       flexShrink: 0, padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
                       border: '1px solid #E2E8F0', background: activeArea === area ? '#1E3A8A' : '#F8FAFC',
-                      color: activeArea === area ? 'white' : '#64748B'
+                      color: activeArea === area ? 'white' : '#64748B', cursor: 'pointer'
                     }}
                   >{area}</button>
                 ))}
@@ -986,9 +780,7 @@ export default function UserDashboard() {
           </div>
           
           <div style={{ padding: '16px' }}>
-            {showMapView ? (
-                <WorkersMap workers={labours} center={broadcastData.location} />
-            ) : loading ? (
+            {loading ? (
               <div style={{ display: 'flex', justifyContent: 'center', padding: '40px' }}><div className="spinner" /></div>
             ) : labours.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '48px 20px', color: '#64748B' }}>
@@ -1018,6 +810,7 @@ export default function UserDashboard() {
             <CityPickerRow
               city={filters.city}
               lang={lang}
+              locations={availableLocations}
               onCityChange={(next) => {
                 setFilters(prev => ({ ...prev, city: next }));
                 fetchCars(1, false, true, next);

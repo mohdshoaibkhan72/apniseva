@@ -35,7 +35,6 @@ export default function LabourDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef();
-  const [availableJobs, setAvailableJobs] = useState([]);
   const [isOnline, setIsOnline] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   // ── Video state ──
@@ -59,7 +58,6 @@ export default function LabourDashboard() {
   const [savingCities, setSavingCities] = useState(false);
   const [locations, setLocations] = useState([]);
   const [availableAreas, setAvailableAreas] = useState([]);
-  const [subscription, setSubscription] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -77,7 +75,10 @@ export default function LabourDashboard() {
       const loc = locations.find(l => l.city === cityName);
       if (loc && loc.areas) {
         loc.areas.forEach(a => {
-           if (!areas.includes(a)) areas.push(a);
+          // areas can be plain strings or {name, isActive} objects
+          const name = typeof a === 'string' ? a : a?.name;
+          const active = typeof a === 'string' ? true : a?.isActive !== false;
+          if (name && active && !areas.includes(name)) areas.push(name);
         });
       }
     });
@@ -109,8 +110,6 @@ export default function LabourDashboard() {
     fetchProfile();
     fetchBookings();
     fetchViewStats();
-    // Fetch subscription status for the subscription banner
-    api.get('/subscription/status').then(({ data }) => setSubscription(data)).catch(() => {});
   }, []);
 
   const fetchViewStats = async () => {
@@ -120,20 +119,7 @@ export default function LabourDashboard() {
     } catch {}
   };
 
-  const fetchAvailableJobs = async () => {
-    try {
-      if (!profile?.location?.coordinates) return;
-      const { data } = await api.get("/booking/available", {
-        params: {
-          lat: profile.location.coordinates[1],
-          lng: profile.location.coordinates[0],
-          radius: profile.workRadius || 10,
-          category: profile.skills?.[0], // simple match for first skill
-        }
-      });
-      setAvailableJobs(data);
-    } catch {}
-  };
+
 
   const saveEditName = async () => {
     if (!editNameForm.name.trim()) {
@@ -225,10 +211,8 @@ export default function LabourDashboard() {
   useEffect(() => {
     if (activeTab !== "bookings") return;
     fetchBookings();
-    fetchAvailableJobs();
     const interval = setInterval(() => {
         fetchBookings();
-        fetchAvailableJobs();
     }, 15000);
     return () => clearInterval(interval);
   }, [activeTab]);
@@ -267,23 +251,7 @@ export default function LabourDashboard() {
   const toggleOnlineStatus = async () => {
     const nextStatus = !isOnline;
     setGpsLoading(true);
-    
     try {
-      // If going online, update location
-      if (nextStatus) {
-        if (!navigator.geolocation) {
-          toast.error("Geolocation not supported");
-        } else {
-            const pos = await new Promise((resolve, reject) => {
-              navigator.geolocation.getCurrentPosition(resolve, reject);
-            });
-            await api.patch('/labour/profile/location', {
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude
-            });
-        }
-      }
-
       const { data } = await api.patch('/labour/profile/online-status', { isOnline: nextStatus });
       setIsOnline(data.isOnline);
       toast.success(data.isOnline ? "You are now ONLINE 🟢" : "You are now OFFLINE 🔴");
@@ -294,16 +262,7 @@ export default function LabourDashboard() {
     }
   };
 
-  const handleAcceptBroadcastJob = async (jobId) => {
-    try {
-      await api.patch(`/booking/${jobId}/accept-broadcast`);
-      toast.success("Job Accepted! 🎉 It's now in your active bookings.");
-      fetchBookings();
-      fetchAvailableJobs();
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to accept job");
-    }
-  };
+
 
   const saveProfile = async () => {
     try {
@@ -522,53 +481,7 @@ export default function LabourDashboard() {
         </div>
       )}
 
-      {/* Subscription Banner — shown when trial is expiring or expired */}
-      {subscription && (subscription.status === 'expired' || subscription.status === 'cancelled' || (subscription.status === 'trial' && subscription.daysLeft <= 15)) && (
-        <div style={{
-          margin: '12px 16px 0',
-          padding: '14px 16px',
-          background: subscription.status === 'expired' || subscription.status === 'cancelled'
-            ? 'linear-gradient(135deg, #FEF2F2, #FFE4E6)'
-            : 'linear-gradient(135deg, #FFFBEB, #FEF3C7)',
-          border: `1.5px solid ${
-            subscription.status === 'expired' || subscription.status === 'cancelled' ? '#FECACA' : '#FDE68A'
-          }`,
-          borderRadius: '14px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-        }}>
-          <span style={{ fontSize: '24px' }}>
-            {subscription.status === 'expired' || subscription.status === 'cancelled' ? '⚠️' : '⏳'}
-          </span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '14px', fontWeight: '800', color: subscription.status === 'expired' || subscription.status === 'cancelled' ? '#DC2626' : '#D97706' }}>
-              {subscription.status === 'expired' || subscription.status === 'cancelled'
-                ? 'Subscription Expired!'
-                : `Trial ends in ${subscription.daysLeft} days!`
-              }
-            </div>
-            <div style={{ fontSize: '12px', color: '#92400E', marginTop: '2px' }}>
-              {subscription.status === 'expired' || subscription.status === 'cancelled'
-                ? 'You are no longer receiving new job requests. Subscribe to continue.'
-                : 'Subscribe before trial ends to never miss a job. ₹499/month, 0% commission!'
-              }
-            </div>
-          </div>
-          <button
-            onClick={() => navigate('/subscription')}
-            style={{
-              background: subscription.status === 'expired' || subscription.status === 'cancelled' ? '#DC2626' : '#D97706',
-              border: 'none', color: 'white',
-              padding: '8px 14px', borderRadius: '10px',
-              cursor: 'pointer', fontSize: '12px', fontWeight: '800',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Subscribe ₹499
-          </button>
-        </div>
-      )}
+
 
       {/* Dashboard Tab */}
       {activeTab === "dashboard" && (
@@ -659,8 +572,8 @@ export default function LabourDashboard() {
               <div style={{ fontSize: "15px", fontWeight: "700" }}>
                 {t("availability")}
               </div>
-              <div style={{ fontSize: "13px", color: "#64748B" }}>
-                {profile?.availability
+              <div style={{ fontSize: "13px", color: isOnline ? "#16A34A" : "#64748B", fontWeight: isOnline ? "600" : "400" }}>
+                {isOnline
                   ? t("availableNowText")
                   : t("notAvailable")}
               </div>
@@ -676,38 +589,6 @@ export default function LabourDashboard() {
             </label>
           </div>
           {gpsLoading && <div style={{ fontSize: '11px', color: '#3B82F6', textAlign: 'right', marginTop: '4px' }}>Updating location...</div>}
-
-          {/* Broadcast Jobs for Workers */}
-          <div style={{ marginTop: '20px' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: '800', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🌍 Available Jobs Near You 
-              <span style={{ fontSize: '10px', background: '#F87171', color: 'white', padding: '2px 8px', borderRadius: '12px' }}>{availableJobs.length}</span>
-            </h3>
-            {availableJobs.length === 0 ? (
-                <div style={{ padding: '20px', textAlign: 'center', background: '#F8FAFC', borderRadius: '12px', color: '#64748B', fontSize: '13px', border: '1.5px dashed #E2E8F0' }}>
-                    No broadcast jobs in your area right now.
-                </div>
-            ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {availableJobs.map(job => (
-                        <div key={job._id} style={{ background: 'white', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '16px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                                <div style={{ fontSize: '15px', fontWeight: '800', color: '#111827' }}>{job.serviceCategory}</div>
-                                <div style={{ fontSize: '12px', fontWeight: '700', color: '#059669' }}>~ {job.distance?.toFixed(1) || 'Nearby'} km</div>
-                            </div>
-                            <div style={{ fontSize: '12px', color: '#64748B', marginBottom: '4px' }}>📍 {job.address || 'Location provided'}</div>
-                            {job.notes && <div style={{ fontSize: '12px', color: '#4B5563', fontStyle: 'italic', marginBottom: '10px', padding: '8px', background: '#F9FAFB', borderRadius: '8px' }}>"{job.notes}"</div>}
-                            <button 
-                                onClick={() => handleAcceptBroadcastJob(job._id)}
-                                style={{ width: '100%', padding: '10px', borderRadius: '10px', border: 'none', background: '#1E3A8A', color: 'white', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
-                            >
-                                Accept Job
-                            </button>
-                        </div>
-                    ))}
-                </div>
-            )}
-          </div>
 
           {/* Profile Summary */}
           <div className="card" style={{ padding: "20px", marginTop: "12px" }}>
@@ -923,7 +804,7 @@ export default function LabourDashboard() {
                 )}
               </div>
 
-              {/* 3b. Service Cities — ALWAYS VISIBLE dedicated card */}
+              {/* 3b. Service Cities — simplified single-step card */}
               {(() => {
                 const toggleCity = (cityEn) => {
                   setServiceCities(prev =>
@@ -932,13 +813,16 @@ export default function LabourDashboard() {
                       : [...prev, cityEn]
                   );
                 };
-                const saveCityArea = async () => {
+                const saveCities = async () => {
                   if (!profile?._id) return;
                   setSavingCities(true);
                   try {
-                    await api.patch(`/labour/${profile._id}`, { serviceCities });
+                    await api.patch(`/labour/${profile._id}`, {
+                      serviceCities,
+                      serviceAreas: editForm.serviceAreas || []
+                    });
                     setProfile(prev => prev ? { ...prev, serviceCities } : prev);
-                    toast.success(lang === "hi" ? "सेवा क्षेत्र अपडेट हुआ! ✅" : "Service cities updated! ✅");
+                    toast.success(lang === "hi" ? "✅ शहर सेव हो गए!" : "✅ Cities saved!");
                   } catch {
                     toast.error(lang === "hi" ? "अपडेट विफल" : "Update failed");
                   } finally {
@@ -947,102 +831,78 @@ export default function LabourDashboard() {
                 };
                 return (
                   <div className="card" style={{ padding: "16px", marginBottom: "12px", background: "linear-gradient(135deg,#EFF6FF,#E0E7FF)", border: "1.5px solid #BFDBFE" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-                      <span style={{ fontSize: "22px" }}>🌍</span>
+                    {/* Header */}
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "12px" }}>
+                      <span style={{ fontSize: "26px" }}>📍</span>
                       <div>
-                        <div style={{ fontSize: "14px", fontWeight: "800", color: "#1E3A8A" }}>
-                          {lang === "hi" ? "सेवा शहर चुनें (अनेक शहर)" : "Select Service Cities (Multiple)"}
+                        <div style={{ fontSize: "15px", fontWeight: "800", color: "#1E3A8A" }}>
+                          {lang === "hi" ? "अपने सेवा शहर चुनें" : "Select Your Service Cities"}
                         </div>
-                        <div style={{ fontSize: "11px", color: "#3730A3", marginTop: "1px" }}>
-                          {lang === "hi" ? "जिन शहरों में सेवा देते हैं सभी चुनें" : "Select all cities where you provide service"}
+                        <div style={{ fontSize: "12px", color: "#3730A3", marginTop: "2px" }}>
+                          {lang === "hi" ? "जिन शहरों में काम करते हैं उन्हें टैप करें, फिर Save करें" : "Tap the cities you work in, then tap Save"}
                         </div>
                       </div>
                     </div>
-                    <div style={{ background: "rgba(255,255,255,0.75)", border: "1px solid #C7D2FE", borderRadius: "8px", padding: "10px 12px", marginBottom: "12px" }}>
-                      <div style={{ fontSize: "12px", color: "#1E40AF", fontWeight: "600", lineHeight: "1.6" }}>
-                        💡 {lang === "hi"
-                          ? "जितने ज़्यादा शहर चुनेंगे, उतने ज़्यादा customers आपको खोज पाएंगे! नीचे शहर टैप करें और Save करें।"
-                          : "The more cities you select, the more customers find you! Tap to toggle, then Save."}
+
+                    {/* Step indicator */}
+                    <div style={{ display: "flex", gap: "8px", marginBottom: "14px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "white", borderRadius: "20px", padding: "5px 12px", border: "1.5px solid #BFDBFE" }}>
+                        <span style={{ width: "20px", height: "20px", borderRadius: "50%", background: "#1E3A8A", color: "white", fontSize: "11px", fontWeight: "800", display: "flex", alignItems: "center", justifyContent: "center" }}>1</span>
+                        <span style={{ fontSize: "12px", fontWeight: "700", color: "#1E3A8A" }}>{lang === "hi" ? "शहर चुनें" : "Pick cities"}</span>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "6px", background: "white", borderRadius: "20px", padding: "5px 12px", border: "1.5px solid #BFDBFE" }}>
+                        <span style={{ width: "20px", height: "20px", borderRadius: "50%", background: "#1E3A8A", color: "white", fontSize: "11px", fontWeight: "800", display: "flex", alignItems: "center", justifyContent: "center" }}>2</span>
+                        <span style={{ fontSize: "12px", fontWeight: "700", color: "#1E3A8A" }}>{lang === "hi" ? "Save दबाएं" : "Press Save"}</span>
                       </div>
                     </div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
+
+                    {/* City buttons */}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "6px" }}>
                       {locations.map((c) => {
                         const selected = serviceCities.includes(c.city);
                         const label = lang === "hi" ? (c.nameHi || c.city) : c.city;
                         return (
                           <button key={c._id} type="button"
                             onClick={() => toggleCity(c.city)}
-                            style={{ padding: "8px 16px", borderRadius: "20px", fontSize: "13px", fontWeight: "700",
-                              border: `2px solid ${selected ? "#1E3A8A" : "#BFDBFE"}`,
+                            style={{
+                              padding: "10px 18px", borderRadius: "25px", fontSize: "14px", fontWeight: "700",
+                              border: `2.5px solid ${selected ? "#1E3A8A" : "#BFDBFE"}`,
                               background: selected ? "#1E3A8A" : "white",
                               color: selected ? "white" : "#3730A3",
                               cursor: "pointer", transition: "all 0.15s",
-                              boxShadow: selected ? "0 2px 8px rgba(30,58,138,0.25)" : "none" }}>
-                            {label} {selected ? "✓" : "+"}
+                              boxShadow: selected ? "0 3px 10px rgba(30,58,138,0.3)" : "none"
+                            }}>
+                            {selected ? "✅ " : ""}{label}
                           </button>
                         );
                       })}
                     </div>
 
-                    {/* Neighborhoods / Areas selection */}
-                    {availableAreas.length > 0 && (
-                      <div style={{ marginTop: '16px' }}>
-                         <div style={{ fontSize: '13px', fontWeight: '800', color: '#1E40AF', marginBottom: '8px' }}>
-                           🏙️ {lang === 'hi' ? 'मोहल्ला / विशिष्ट क्षेत्र चुनें' : 'Select Neighborhoods / Specific Areas'}
-                         </div>
-                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                           {availableAreas.map(area => {
-                             const sel = (editForm.serviceAreas || []).includes(area);
-                             return (
-                               <button key={area} type="button" 
-                                 onClick={() => setEditForm(prev => ({ 
-                                   ...prev, 
-                                   serviceAreas: (prev.serviceAreas || []).includes(area) 
-                                     ? prev.serviceAreas.filter(a => a !== area) 
-                                     : [...(prev.serviceAreas || []), area] 
-                                 }))}
-                                 style={{
-                                   padding: '4px 12px', borderRadius: '15px', fontSize: '11px', fontWeight: '700',
-                                   border: `1.5px solid ${sel ? '#2563EB' : '#E2E8F0'}`,
-                                   background: sel ? '#EFF6FF' : 'white',
-                                   color: sel ? '#2563EB' : '#64748B',
-                                   cursor: 'pointer'
-                                 }}
-                               >{area} {sel ? '✓' : '+'}</button>
-                             )
-                           })}
-                         </div>
+                    {/* Selected count */}
+                    {serviceCities.length > 0 ? (
+                      <div style={{ fontSize: "12px", color: "#1E40AF", fontWeight: "600", marginTop: "10px", marginBottom: "12px", background: "rgba(255,255,255,0.7)", borderRadius: "8px", padding: "8px 12px" }}>
+                        ✅ {lang === "hi" ? `${serviceCities.length} शहर चुने: ` : `${serviceCities.length} selected: `}
+                        <strong>{serviceCities.join(", ")}</strong>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "12px", color: "#6366F1", fontWeight: "600", marginTop: "10px", marginBottom: "12px", background: "rgba(255,255,255,0.6)", borderRadius: "8px", padding: "8px 12px", textAlign: "center" }}>
+                        👆 {lang === "hi" ? "ऊपर से कोई शहर टैप करें" : "Tap a city above to select it"}
                       </div>
                     )}
 
+                    {/* Single Save button */}
                     <button
-                      onClick={async () => {
-                        if (!profile?._id) return;
-                        setSavingCities(true);
-                        try {
-                          await api.patch(`/labour/${profile._id}`, { 
-                            serviceCities,
-                            serviceAreas: editForm.serviceAreas || []
-                          });
-                          setProfile(prev => prev ? { ...prev, serviceCities, serviceAreas: editForm.serviceAreas } : prev);
-                          toast.success(lang === "hi" ? "सेवा क्षेत्र अपडेट हुआ! ✅" : "Service areas updated! ✅");
-                        } catch { toast.error("Update failed"); }
-                        finally { setSavingCities(false); }
-                      }}
-                      disabled={savingCities}
-                      style={{ marginTop: "16px", width: "100%", padding: "12px", background: "#1E3A8A", color: "white", border: "none", borderRadius: "10px", fontSize: "14px", fontWeight: "700", cursor: "pointer", opacity: savingCities ? 0.7 : 1 }}>
-                      {savingCities ? "Saving..." : "Save Selection"}
-                    </button>
-                    {serviceCities.length > 0 && (
-                      <div style={{ fontSize: "12px", color: "#3730A3", fontWeight: "600", marginBottom: "10px" }}>
-                        ✅ {serviceCities.length} {lang === "hi" ? "शहर चुने गए" : "cities selected"}: {serviceCities.join(", ")}
-                      </div>
-                    )}
-                    <button onClick={saveCityArea} disabled={savingCities}
-                      style={{ width: "100%", padding: "11px", borderRadius: "10px", border: "none",
-                        background: savingCities ? "#93C5FD" : "#1E3A8A", color: "white",
-                        fontSize: "14px", fontWeight: "800", cursor: "pointer" }}>
-                      {savingCities ? (lang === "hi" ? "सेव हो रहाहै..." : "Saving...") : (lang === "hi" ? "सेवा क्षेत्र अपडेट करें" : "💾 Save Service Cities")}
+                      onClick={saveCities}
+                      disabled={savingCities || serviceCities.length === 0}
+                      style={{
+                        width: "100%", padding: "13px", background: serviceCities.length === 0 ? "#CBD5E1" : (savingCities ? "#93C5FD" : "#1E3A8A"),
+                        color: "white", border: "none", borderRadius: "12px",
+                        fontSize: "15px", fontWeight: "800", cursor: serviceCities.length === 0 ? "not-allowed" : "pointer",
+                        transition: "all 0.2s"
+                      }}>
+                      {savingCities
+                        ? (lang === "hi" ? "⏳ सेव हो रहा है..." : "⏳ Saving...")
+                        : (lang === "hi" ? "💾 शहर सेव करें" : "💾 Save Cities")}
                     </button>
                   </div>
                 );
@@ -1097,31 +957,7 @@ export default function LabourDashboard() {
                 )}
               </div>
 
-              {/* 6. Subscription */}
-              <div className="card" style={{ padding: '16px', marginBottom: '12px', background: 'linear-gradient(135deg, #FAF5FF, #EDE9FE)', border: '1.5px solid #DDD6FE' }}>
-                <button
-                  onClick={() => navigate('/subscription')}
-                  style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '20px' }}>💎</span>
-                    <div style={{ textAlign: 'left' }}>
-                      <span style={{ fontSize: '14px', fontWeight: '700', color: '#5B21B6' }}>Subscription</span>
-                      {subscription && (
-                        <div style={{ fontSize: '11px', color: '#7C3AED', marginTop: '2px' }}>
-                          {subscription.status === 'trial' ? `Free Trial · ${subscription.daysLeft} days left` :
-                           subscription.status === 'active' ? `Active · ${subscription.daysLeft} days left` :
-                           subscription.status === 'expired' ? '⚠️ Expired — Renew now' : subscription.status
-                          }
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <span style={{ fontSize: '18px', color: '#7C3AED' }}>›</span>
-                </button>
-              </div>
-
-              {/* 7. Logout — bottom */}
+              {/* 6. Logout — bottom */}
               <button onClick={() => { logout(); navigate('/'); }} className="btn-danger"
                 style={{ width: '100%', padding: '14px', fontSize: '15px', justifyContent: 'center', marginTop: '8px' }}>
                 🚪 {t('logout')}
@@ -1298,14 +1134,8 @@ export default function LabourDashboard() {
             >
               {bookings.map((b) => (
                 <div key={b._id} className="card" style={{ padding: "16px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "flex-start",
-                      marginBottom: "10px",
-                    }}
-                  >
+                  {/* Customer Info Header */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "10px" }}>
                     <div>
                       <div style={{ fontWeight: "700", fontSize: "15px" }}>
                         {b.userId?.name || "ग्राहक"}
@@ -1313,13 +1143,12 @@ export default function LabourDashboard() {
                       <div style={{ fontSize: "13px", color: "#64748B" }}>
                         📱 {b.userId?.phone}
                       </div>
-                      <div
-                        style={{
-                          fontSize: "12px",
-                          color: "#94a3b8",
-                          marginTop: "4px",
-                        }}
-                      >
+                      {(b.userId?.city || b.address) && (
+                        <div style={{ fontSize: "12px", color: "#4F46E5", fontWeight: "600", marginTop: "2px" }}>
+                          📍 {[b.address, b.userId?.city].filter(Boolean).join(", ")}
+                        </div>
+                      )}
+                      <div style={{ fontSize: "12px", color: "#94a3b8", marginTop: "4px" }}>
                         {new Date(b.createdAt).toLocaleDateString("hi-IN")}
                       </div>
                     </div>
@@ -1329,8 +1158,7 @@ export default function LabourDashboard() {
                         borderRadius: "20px",
                         fontSize: "12px",
                         fontWeight: "600",
-                        background:
-                          (STATUS_COLORS[b.status] || "#64748B") + "20",
+                        background: (STATUS_COLORS[b.status] || "#64748B") + "20",
                         color: STATUS_COLORS[b.status] || "#64748B",
                       }}
                     >
@@ -1338,10 +1166,25 @@ export default function LabourDashboard() {
                     </span>
                   </div>
 
-                  {b.status === "pending" && (
-                    <div
-                      style={{ display: "flex", gap: "8px", marginTop: "8px" }}
+                  {/* Call Button — always shown when phone is available */}
+                  {b.userId?.phone && (
+                    <a
+                      href={`tel:${b.userId.phone}`}
+                      style={{
+                        display: "flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                        width: "100%", padding: "9px", marginBottom: "8px",
+                        borderRadius: "10px", background: "linear-gradient(135deg, #16A34A, #15803D)",
+                        color: "white", fontSize: "13px", fontWeight: "700",
+                        textDecoration: "none", boxSizing: "border-box",
+                      }}
                     >
+                      📞 {lang === "hi" ? "कस्टमर को कॉल करें" : "Call Customer"}
+                    </a>
+                  )}
+
+                  {/* Action Buttons */}
+                  {b.status === "pending" && (
+                    <div style={{ display: "flex", gap: "8px", marginTop: "4px" }}>
                       <button
                         onClick={() => updateBookingStatus(b._id, "confirmed")}
                         className="btn-primary"
@@ -1358,34 +1201,13 @@ export default function LabourDashboard() {
                       </button>
                     </div>
                   )}
-                  {b.status === "confirmed" && (
-                    <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                      <button
-                        onClick={() => updateBookingStatus(b._id, 'in_progress')}
-                        style={{
-                          flex: 1, padding: '8px', borderRadius: '8px',
-                          background: '#7C3AED', border: 'none', color: 'white',
-                          fontWeight: '700', fontSize: '12px', cursor: 'pointer',
-                        }}
-                      >
-                        🔧 Start Job
-                      </button>
-                      <button
-                        onClick={() => updateBookingStatus(b._id, 'completed')}
-                        className="btn-success"
-                        style={{ flex: 1, padding: '8px', fontSize: '12px' }}
-                      >
-                        {t('markCompletedBtn')}
-                      </button>
-                    </div>
-                  )}
-                  {b.status === "in_progress" && (
+                  {(b.status === "confirmed" || b.status === "in_progress") && (
                     <button
                       onClick={() => updateBookingStatus(b._id, 'completed')}
                       className="btn-success"
-                      style={{ width: '100%', padding: '8px', fontSize: '12px', marginTop: '8px' }}
+                      style={{ width: '100%', padding: '10px', fontSize: '13px', marginTop: '4px', fontWeight: '700' }}
                     >
-                      {t('markCompletedBtn')}
+                      ✅ {t('markCompletedBtn')}
                     </button>
                   )}
 
