@@ -101,8 +101,8 @@ export default function LandingPage() {
         .lp-cta { width:100%; border:none; border-radius:14px; padding:14px 16px; color:#fff; font-size:15px; font-weight:800; cursor:pointer; }
         .lp-card { background:#fff; border:1px solid #e2e8f0; border-radius:18px; box-shadow:0 8px 20px rgba(30,41,59,.06); }
         .lp-service-btn { border:none; cursor:pointer; border-radius:14px; background:#fff; padding:14px 8px; display:flex; flex-direction:column; align-items:center; gap:8px; box-shadow:0 6px 16px rgba(15,23,42,.06); }
-        .lp-banner-img { width:100%; height:auto; max-height:220px; object-fit:cover; display:block; border-radius:0; background:#f1f5f9; }
-        .lp-banner-slide { flex: 0 0 100%; min-width:100%; overflow:hidden; }
+        .lp-banner-img { width:100%; height:auto; max-height:220px; object-fit:cover; display:block; border-radius:16px; background:#f1f5f9; }
+        .lp-banner-slide { flex: 0 0 100%; min-width:100%; overflow:hidden; border-radius:16px; }
       `}</style>
 
       {showCityModal
@@ -142,10 +142,10 @@ export default function LandingPage() {
 
       {/* ── Dynamic banner slider — image only ── */}
       {banners.length > 0 && (
-        <section style={{ padding: "16px 0 0" }}>
-          <div className="lp-card" style={{ overflow: "hidden", position: "relative", borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
+        <section style={{ padding: "16px 16px 0" }}>
+          <div className="lp-card" style={{ overflow: "hidden", position: "relative", borderRadius: 18, borderLeft: '1px solid #e2e8f0', borderRight: '1px solid #e2e8f0', boxShadow: '0 4px 18px rgba(30,41,59,.1)' }}>
             {/* Outer wrapper clips the sliding strip */}
-            <div style={{ width: "100%", overflow: "hidden", borderRadius: "inherit" }}>
+            <div style={{ width: "100%", overflow: "hidden", borderRadius: 18 }}>
               <div className="lp-slider-track" style={{ transform: `translateX(-${activePromo * 100}%)` }}>
                 {banners.map((banner, i) => (
                   <div

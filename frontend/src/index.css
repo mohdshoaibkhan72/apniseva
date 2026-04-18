@@ -30,6 +30,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Prevent mobile pull-to-refresh when Reels page is open */
+body.reels-open,
+body.reels-open html {
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar {
   width: 4px;

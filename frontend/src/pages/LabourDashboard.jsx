@@ -1140,9 +1140,9 @@ export default function LabourDashboard() {
                       <div style={{ fontWeight: "700", fontSize: "15px" }}>
                         {b.userId?.name || "ग्राहक"}
                       </div>
-                      <div style={{ fontSize: "13px", color: "#64748B" }}>
+                      {/* <div style={{ fontSize: "13px", color: "#64748B" }}>
                         📱 {b.userId?.phone}
-                      </div>
+                      </div> */}
                       {(b.userId?.city || b.address) && (
                         <div style={{ fontSize: "12px", color: "#4F46E5", fontWeight: "600", marginTop: "2px" }}>
                           📍 {[b.address, b.userId?.city].filter(Boolean).join(", ")}
@@ -1166,8 +1166,8 @@ export default function LabourDashboard() {
                     </span>
                   </div>
 
-                  {/* Call Button — always shown when phone is available */}
-                  {b.userId?.phone && (
+                {/* Call Button — always shown when phone is available */}
+                  {b.userId?.phone && b.status !== "completed" && (
                     <a
                       href={`tel:${b.userId.phone}`}
                       style={{

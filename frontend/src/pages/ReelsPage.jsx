@@ -23,8 +23,8 @@ const IS_SECURE =
     window.location.hostname === '127.0.0.1';
 
 /* ── YouTube helpers ── */
-const embedUrl = (id) =>
-    `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&controls=1&modestbranding=1&rel=0&playsinline=1&mute=1`;
+const embedUrl = (id, muted = true) =>
+    `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}&controls=1&modestbranding=1&rel=0&playsinline=1&mute=${muted ? 1 : 0}`;
 const thumbUrl = (id) => `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
 const shortsUrl = (id) => `https://youtube.com/shorts/${id}`;
 
@@ -80,6 +80,12 @@ export default function ReelsPage() {
     }, [videos.length, currentIdx]);
 
     /* ── Fetch videos ────────────────────────────────────────────────────── */
+    useEffect(() => {
+        // Prevent mobile browser pull-to-refresh while reels are open
+        document.body.classList.add('reels-open');
+        return () => document.body.classList.remove('reels-open');
+    }, []);
+
     useEffect(() => {
         (async () => {
             try {
@@ -356,7 +362,7 @@ export default function ReelsPage() {
                                 {/* VIDEO AREA */}
                                 {IS_SECURE ? (
                                     <iframe
-                                        src={visibleIdx.has(index) ? embedUrl(v.videoId) : ''}
+                                        src={visibleIdx.has(index) ? embedUrl(v.videoId, index !== currentIdx) : ''}
                                         title={v.title || 'Worker reel'}
                                         style={S.iframe}
                                         allow="autoplay; encrypted-media; fullscreen; picture-in-picture; playsinline; accelerometer; gyroscope"
@@ -468,6 +474,9 @@ const S = {
         background: '#000',
         overflow: 'hidden',
         zIndex: 500,
+        /* Prevent mobile browser pull-to-refresh & overscroll navigation */
+        overscrollBehavior: 'none',
+        touchAction: 'none',
     },
     reelSlide: {
         position: 'relative',
