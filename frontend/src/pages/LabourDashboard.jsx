@@ -1167,7 +1167,7 @@ export default function LabourDashboard() {
                   </div>
 
                 {/* Call Button — always shown when phone is available */}
-                  {b.userId?.phone && b.status !== "completed" && (
+                  {b.userId?.phone && b.status !== "completed" && b.status !== "cancelled" && (
                     <a
                       href={`tel:${b.userId.phone}`}
                       style={{
