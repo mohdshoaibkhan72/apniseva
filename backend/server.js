@@ -8,6 +8,9 @@ require('./config/firebase'); // Initialize Firebase Admin SDK at startup
 
 const app = express();
 
+// Trust proxy - required for express-rate-limit to work behind reverse proxies (Render, etc.)
+app.set('trust proxy', 1);
+
 // Connect to MongoDB
 connectDB();
 
